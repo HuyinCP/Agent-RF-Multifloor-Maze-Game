@@ -1,0 +1,1 @@
+"""Procedural maze generation."""
