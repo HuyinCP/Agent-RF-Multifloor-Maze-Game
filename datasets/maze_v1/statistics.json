@@ -1,0 +1,435 @@
+{
+  "levels": {
+    "1": {
+      "branch_count": {
+        "max": 12,
+        "mean": 4.16,
+        "min": 0
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 6,
+        "mean": 2.1,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "shortest_path_length": {
+        "max": 10,
+        "mean": 5.14,
+        "min": 3
+      },
+      "solution_length": {
+        "max": 10,
+        "mean": 5.14,
+        "min": 3
+      },
+      "trap_density": {
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0
+      },
+      "walkable_ratio": {
+        "max": 0.40816326530612246,
+        "mean": 0.3165,
+        "min": 0.20408163265306123
+      }
+    },
+    "2": {
+      "branch_count": {
+        "max": 27,
+        "mean": 15.12,
+        "min": 6
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "shortest_path_length": {
+        "max": 14,
+        "mean": 7.85,
+        "min": 4
+      },
+      "solution_length": {
+        "max": 14,
+        "mean": 7.85,
+        "min": 4
+      },
+      "trap_density": {
+        "max": 0.0,
+        "mean": 0.0,
+        "min": 0.0
+      },
+      "walkable_ratio": {
+        "max": 0.49382716049382713,
+        "mean": 0.3905,
+        "min": 0.2839506172839506
+      }
+    },
+    "3": {
+      "branch_count": {
+        "max": 24,
+        "mean": 14.86,
+        "min": 6
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "shortest_path_length": {
+        "max": 12,
+        "mean": 8.05,
+        "min": 4
+      },
+      "solution_length": {
+        "max": 13,
+        "mean": 8.17,
+        "min": 4
+      },
+      "trap_density": {
+        "max": 0.08333333333333333,
+        "mean": 0.0637,
+        "min": 0.05
+      },
+      "walkable_ratio": {
+        "max": 0.49382716049382713,
+        "mean": 0.3925,
+        "min": 0.2962962962962963
+      }
+    },
+    "4": {
+      "branch_count": {
+        "max": 48,
+        "mean": 33.82,
+        "min": 23
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "shortest_path_length": {
+        "max": 31,
+        "mean": 16.46,
+        "min": 8
+      },
+      "solution_length": {
+        "max": 31,
+        "mean": 16.46,
+        "min": 8
+      },
+      "trap_density": {
+        "max": 0.023809523809523808,
+        "mean": 0.0189,
+        "min": 0.014925373134328358
+      },
+      "walkable_ratio": {
+        "max": 0.5537190082644629,
+        "mean": 0.4418,
+        "min": 0.34710743801652894
+      }
+    },
+    "5": {
+      "branch_count": {
+        "max": 87,
+        "mean": 70.59,
+        "min": 54
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "shortest_path_length": {
+        "max": 30,
+        "mean": 22.15,
+        "min": 13
+      },
+      "solution_length": {
+        "max": 30,
+        "mean": 22.61,
+        "min": 13
+      },
+      "trap_density": {
+        "max": 0.041666666666666664,
+        "mean": 0.0363,
+        "min": 0.032
+      },
+      "walkable_ratio": {
+        "max": 0.5165289256198347,
+        "mean": 0.4571,
+        "min": 0.39669421487603307
+      }
+    },
+    "6": {
+      "branch_count": {
+        "max": 87,
+        "mean": 70.73,
+        "min": 54
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "shortest_path_length": {
+        "max": 30,
+        "mean": 22.56,
+        "min": 17
+      },
+      "solution_length": {
+        "max": 31,
+        "mean": 23.04,
+        "min": 17
+      },
+      "trap_density": {
+        "max": 0.043010752688172046,
+        "mean": 0.0363,
+        "min": 0.03225806451612903
+      },
+      "walkable_ratio": {
+        "max": 0.512396694214876,
+        "mean": 0.4576,
+        "min": 0.384297520661157
+      }
+    },
+    "7": {
+      "branch_count": {
+        "max": 91,
+        "mean": 68.81,
+        "min": 52
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "shortest_path_length": {
+        "max": 43,
+        "mean": 27.8,
+        "min": 17
+      },
+      "solution_length": {
+        "max": 47,
+        "mean": 30.16,
+        "min": 17
+      },
+      "trap_density": {
+        "max": 0.06451612903225806,
+        "mean": 0.0556,
+        "min": 0.04580152671755725
+      },
+      "walkable_ratio": {
+        "max": 0.5413223140495868,
+        "mean": 0.4478,
+        "min": 0.384297520661157
+      }
+    },
+    "8": {
+      "branch_count": {
+        "max": 128,
+        "mean": 98.15,
+        "min": 77
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 1,
+        "mean": 1.0,
+        "min": 1
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 2,
+        "mean": 2.0,
+        "min": 2
+      },
+      "shortest_path_length": {
+        "max": 75,
+        "mean": 41.17,
+        "min": 21
+      },
+      "solution_length": {
+        "max": 79,
+        "mean": 43.86,
+        "min": 21
+      },
+      "trap_density": {
+        "max": 0.04918032786885246,
+        "mean": 0.0399,
+        "min": 0.03314917127071823
+      },
+      "walkable_ratio": {
+        "max": 0.5355029585798816,
+        "mean": 0.4468,
+        "min": 0.3609467455621302
+      }
+    },
+    "9": {
+      "branch_count": {
+        "max": 174,
+        "mean": 149.22,
+        "min": 117
+      },
+      "count": 100,
+      "dead_end_count": {
+        "max": 0,
+        "mean": 0.0,
+        "min": 0
+      },
+      "floor_transitions": {
+        "max": 2,
+        "mean": 2.0,
+        "min": 2
+      },
+      "layouts": 100,
+      "required_doors": {
+        "max": 3,
+        "mean": 3.0,
+        "min": 3
+      },
+      "shortest_path_length": {
+        "max": 105,
+        "mean": 64.41,
+        "min": 38
+      },
+      "solution_length": {
+        "max": 114,
+        "mean": 69.37,
+        "min": 43
+      },
+      "trap_density": {
+        "max": 0.046875,
+        "mean": 0.0393,
+        "min": 0.03515625
+      },
+      "walkable_ratio": {
+        "max": 0.504930966469428,
+        "mean": 0.4539,
+        "min": 0.378698224852071
+      }
+    }
+  },
+  "splits": {
+    "test": {
+      "1": 10,
+      "2": 10,
+      "3": 10,
+      "4": 10,
+      "5": 10,
+      "6": 10,
+      "7": 10,
+      "8": 10,
+      "9": 10
+    },
+    "train": {
+      "1": 80,
+      "2": 80,
+      "3": 80,
+      "4": 80,
+      "5": 80,
+      "6": 80,
+      "7": 80,
+      "8": 80,
+      "9": 80
+    },
+    "validation": {
+      "1": 10,
+      "2": 10,
+      "3": 10,
+      "4": 10,
+      "5": 10,
+      "6": 10,
+      "7": 10,
+      "8": 10,
+      "9": 10
+    }
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "generator": "bsp",
+  "levels": {
+    "1": {
+      "agent_ammo": 0,
+      "agent_hp": 10,
+      "agent_max_ammo": 0,
+      "agent_stamina": 3,
+      "enemies": [],
+      "goal_floor": 0,
+      "height": 7,
+      "locks": [],
+      "max_steps": 50,
+      "n_ammo": 0,
+      "n_floors": 1,
+      "n_health": 2,
+      "n_traps": 0,
+      "name": "Crawl",
+      "start_floor": 0,
+      "width": 7
+    },
+    "2": {
+      "agent_ammo": 0,
+      "agent_hp": 10,
+      "agent_max_ammo": 0,
+      "agent_stamina": 3,
+      "enemies": [],
+      "goal_floor": 0,
+      "height": 9,
+      "locks": [],
+      "max_steps": 60,
+      "n_ammo": 0,
+      "n_floors": 1,
+      "n_health": 2,
+      "n_traps": 0,
+      "name": "Walk",
+      "start_floor": 0,
+      "width": 9
+    },
+    "3": {
+      "agent_ammo": 0,
+      "agent_hp": 15,
+      "agent_max_ammo": 0,
+      "agent_stamina": 3,
+      "enemies": [],
+      "goal_floor": 0,
+      "height": 9,
+      "locks": [],
+      "max_steps": 70,
+      "n_ammo": 0,
+      "n_floors": 1,
+      "n_health": 3,
+      "n_traps": 2,
+      "name": "Trapper",
+      "start_floor": 0,
+      "width": 9
+    },
+    "4": {
+      "agent_ammo": 0,
+      "agent_hp": 15,
+      "agent_max_ammo": 0,
+      "agent_stamina": 3,
+      "enemies": [],
+      "goal_floor": 0,
+      "height": 11,
+      "locks": [
+        {
+          "d": 0,
+          "k": 0
+        }
+      ],
+      "max_steps": 100,
+      "n_ammo": 0,
+      "n_floors": 1,
+      "n_health": 3,
+      "n_traps": 1,
+      "name": "Locksmith",
+      "start_floor": 0,
+      "width": 11
+    },
+    "5": {
+      "agent_ammo": 0,
+      "agent_hp": 20,
+      "agent_max_ammo": 0,
+      "agent_stamina": 3,
+      "enemies": [],
+      "goal_floor": 0,
+      "height": 11,
+      "locks": [],
+      "max_steps": 150,
+      "n_ammo": 0,
+      "n_floors": 2,
+      "n_health": 4,
+      "n_traps": 2,
+      "name": "Climber",
+      "start_floor": 1,
+      "width": 11
+    },
+    "6": {
+      "agent_ammo": 5,
+      "agent_hp": 20,
+      "agent_max_ammo": 5,
+      "agent_stamina": 3,
+      "enemies": [
+        {
+          "floor": 0,
+          "type": "patrol"
+        }
+      ],
+      "goal_floor": 0,
+      "height": 11,
+      "locks": [],
+      "max_steps": 180,
+      "n_ammo": 1,
+      "n_floors": 2,
+      "n_health": 5,
+      "n_traps": 2,
+      "name": "Scout",
+      "start_floor": 1,
+      "width": 11
+    },
+    "7": {
+      "agent_ammo": 5,
+      "agent_hp": 10,
+      "agent_max_ammo": 5,
+      "agent_stamina": 5,
+      "enemies": [
+        {
+          "floor": 0,
+          "type": "chaser"
+        },
+        {
+          "floor": 1,
+          "type": "patrol"
+        }
+      ],
+      "goal_floor": 0,
+      "height": 11,
+      "locks": [
+        {
+          "d": 0,
+          "k": 0
+        }
+      ],
+      "max_steps": 250,
+      "n_ammo": 2,
+      "n_floors": 2,
+      "n_health": 3,
+      "n_traps": 3,
+      "name": "Operative",
+      "start_floor": 1,
+      "width": 11
+    },
+    "8": {
+      "agent_ammo": 6,
+      "agent_hp": 10,
+      "agent_max_ammo": 6,
+      "agent_stamina": 5,
+      "enemies": [
+        {
+          "floor": 0,
+          "type": "sniper"
+        },
+        {
+          "floor": 0,
+          "type": "chaser"
+        },
+        {
+          "floor": 1,
+          "type": "patrol"
+        }
+      ],
+      "goal_floor": 0,
+      "height": 13,
+      "locks": [
+        {
+          "d": 0,
+          "k": 0
+        },
+        {
+          "d": 1,
+          "k": 1
+        }
+      ],
+      "max_steps": 350,
+      "n_ammo": 3,
+      "n_floors": 2,
+      "n_health": 3,
+      "n_traps": 3,
+      "name": "Elite",
+      "start_floor": 1,
+      "width": 13
+    },
+    "9": {
+      "agent_ammo": 8,
+      "agent_hp": 10,
+      "agent_max_ammo": 8,
+      "agent_stamina": 6,
+      "enemies": [
+        {
+          "floor": 0,
+          "type": "sniper"
+        },
+        {
+          "floor": 1,
+          "type": "chaser"
+        },
+        {
+          "floor": 2,
+          "type": "patrol"
+        },
+        {
+          "floor": 2,
+          "type": "chaser"
+        }
+      ],
+      "goal_floor": 0,
+      "height": 13,
+      "locks": [
+        {
+          "d": 0,
+          "k": 0
+        },
+        {
+          "d": 1,
+          "k": 1
+        },
+        {
+          "d": 2,
+          "k": 2
+        }
+      ],
+      "max_steps": 500,
+      "n_ammo": 4,
+      "n_floors": 3,
+      "n_health": 4,
+      "n_traps": 3,
+      "name": "Master",
+      "start_floor": 2,
+      "width": 13
+    }
+  },
+  "per_level": 100,
+  "seed": 0,
+  "seed_stride": 1000000
+}

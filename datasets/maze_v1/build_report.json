@@ -1,0 +1,40 @@
+{
+  "1": {
+    "attempts": 101,
+    "rejections": {
+      "duplicate_layout": 1
+    }
+  },
+  "2": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "3": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "4": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "5": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "6": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "7": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "8": {
+    "attempts": 100,
+    "rejections": {}
+  },
+  "9": {
+    "attempts": 100,
+    "rejections": {}
+  }
+}

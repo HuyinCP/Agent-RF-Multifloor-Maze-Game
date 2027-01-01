@@ -1,0 +1,60 @@
+# Tổng hợp 20 bài báo RL & 10 phương pháp thử nghiệm trên Multi-Floor Maze
+
+Tài liệu này đúc kết các phát hiện chính từ **20 bài báo học tăng cường (2018–2025)** trong nhóm bài toán mê cung sinh tự động (MiniGrid, MiniHack/NetHack, Procgen, Sokoban, POMDP), ánh xạ trực tiếp vào các nút thắt đã đo được trên `maze_v1`, và định nghĩa **10 phương pháp thực nghiệm (`M1`–`M10`)** chạy đối chứng trên cùng tập đánh giá: **90 map `maze_v1:test`**, **270 map BSP sinh mới**, và **270 map OOD Cellular Automata**.
+
+---
+
+## Phần 1 — 20 bài báo tham khảo theo 5 trục kỹ thuật
+
+### Trục 1: Kiến trúc không gian, quan hệ & lập kế hoạch ngầm
+1. **Espeholt et al. (ICML 2018)** — *IMPALA*: Residual CNN stem (`_ResBlock`) giúp ổn định gradient ở mạng thị giác RL.
+2. **Liu et al. (NeurIPS 2018)** — *CoordConv*: Nối 2 kênh tọa độ chuẩn hóa `(dx, dy) ∈ [-1, 1]` để CNN phá vỡ tính bất biến tịnh tiến và biết chính xác hướng tương đối quanh agent.
+3. **Zambaldi et al. (ICLR 2019)** — *Relational Deep Reinforcement Learning* (Box-World): Kết hợp CNN + Multi-Head Self-Attention trên các ô không gian để suy luận quan hệ tầm xa giữa chìa khóa, cửa khóa, cầu thang và quái.
+4. **Parisotto et al. (ICML 2020)** — *GTrXL (Stabilizing Transformers for RL)*: Dùng Pre-LayerNorm (`norm_first=True`) và kết nối cổng (gated residual) để Transformer/Attention hội tụ ổn định dưới policy gradient.
+5. **Guez et al. (ICML 2019)** & **Bush et al. (ICLR 2025 Oral)** — *Deep Repeated Conv / Interpreting Emergent Planning in Model-Free RL*: Lặp lại một lõi tích chập chia sẻ trọng số nhiều nhịp (`T=5`) có cổng và nối tắt đầu vào để lan truyền đường đi qua toàn bộ cửa sổ `9×9`, tạo năng lực lập kế hoạch ngầm và tổng quát hóa địa hình tốt hơn.
+6. **Lee et al. (ICLR 2025)** — *SimBa: Simplicity Bias for Scaling Up Parameters in Deep RL*: Khối Residual-LayerNorm MLP (`x + Linear(ReLU(Linear(LN(x))))`) giúp mở rộng sức chứa mạng PPO mà không bị sụp đổ hoặc overfit.
+7. **Cobbe et al. (ICML 2021)** — *PPG (Phasic Policy Gradient)* & **Garcin et al. (ICLR 2024)** — *Studying the Interplay Between Actor and Critic Representations*: Tách riêng mạng đặc trưng của Actor và Critic (`share_features_extractor=False`) để sai số giá trị lớn từ các level khó (`death = -18`) không phá hủy đặc trưng điều hướng của Actor.
+
+### Trục 2: Ràng buộc không gian hành động & đối xứng dữ liệu
+8. **Huang & Ontañón (FLAIRS 2022)** — *A Closer Look at Invalid Action Masking in Policy Gradient Algorithms*: Chứng minh về mặt lý thuyết rằng loại bỏ hành động bất hợp lệ trước softmax (`MaskablePPO`) giữ gradient không chệch và vượt xa cách phạt reward âm (đặc biệt khi `action 9` cầu thang chỉ hợp lệ trên đúng 1 ô/tầng).
+9. **Laskin et al. (NeurIPS 2020)** — *RAD*, **Raileanu et al. (NeurIPS 2021)** — *DrAC*, & **Van der Pol et al. (NeurIPS 2020)** — *MDP Homomorphic Networks*: Khai thác đối xứng nhóm nhị diện **$D_4$ (4 phép xoay × 2 phép lật = 8×)** trên lưới 2D cùng hoán vị hướng hành động chính xác để nhân 720 map train thành **5.760 địa hình đẳng cấu** mà không gây rò rỉ dữ liệu.
+
+### Trục 3: Trí nhớ cho POMDP (quan sát cục bộ `9×9` nhiều tầng)
+10. **Parisotto & Salakhutdinov (ICLR 2018)** — *Neural Map*: Chỉ ra mạng feedforward mất phương hướng trong mê cung lớn và cần trạng thái nhớ theo lịch sử di chuyển.
+11. **Ni et al. (ICML 2022)** — *Recurrent Model-Free RL Can Be a Strong Baseline for Many POMDPs*: Khi thiết kế đúng cấu trúc và tách nhánh LSTM cho Actor/Critic (`RecurrentPPO`), RNN model-free đạt hiệu năng rất mạnh trên bài toán POMDP.
+12. **Samvelyan et al. (NeurIPS 2021)** — *MiniHack* & **Hambro et al. (NeurIPS 2022)** — *NetHack Challenge*: Khẳng định tầm quan trọng của đặc trưng biểu tượng/trạng thái + trí nhớ (FrameStack / LSTM) khi xử lý hầm ngục nhiều phòng có quái di động.
+
+### Trục 4: Khám phá có hướng (Hard Exploration trong mê cung chìa–cửa)
+13. **Ng, Harada & Russell (ICML 1999)** — *Potential-Based Reward Shaping*: Chứng minh hàm thế năng chính xác $\Phi(s')-\Phi(s)$ bảo toàn policy tối ưu (cơ sở toán học của việc gỡ lỗi reward-hacking khi Dash ở Bước 8).
+14. **Raileanu & Rocktäschel (ICLR 2020)** — *RIDE*: Khám phá nội sinh theo từng episode cho MiniGrid sinh tự động.
+15. **Zhang et al. (ICLR 2021)** — *BeBold: Exploration Beyond the Boundary of Explored Regions*: Thưởng biên khám phá có kiểm soát $\max(1/\sqrt{N(s')} - 1/\sqrt{N(s)}, 0)$ giúp vượt ranh giới phòng cũ mà không tạo dao động vô hạn; khi gắn thêm trạng thái túi đồ `(x, y, floor, keys_collected, doors_opened)`, agent có động lực quay lại hành lang cũ sau khi nhặt chìa để mở cửa khóa.
+16. **Henaff et al. (NeurIPS 2022)** — *E3B (Exploration via Elliptical Episodic Bonuses)*: Khẳng định tầm quan trọng của đếm mới theo từng episode trên MiniGrid/MiniHack.
+
+### Trục 5: Curriculum tự động, chống quên & khởi tạo bằng trình diễn (train-only)
+17. **Portelas et al. (CoRL 2019)** — *ALP-GMM*: Tự động chọn nhiệm vụ theo tốc độ tiến bộ tuyệt đối (Absolute Learning Progress).
+18. **Jiang et al. (ICML 2021)** — *Prioritized Level Replay (PLR)*: Ưu tiên phát lại các map có sai số hàm giá trị (`L1 value error`) cao kết hợp độ lâu chưa gặp (`staleness`), vừa tự sinh curriculum vừa tăng tổng quát hóa.
+19. **Rolnick et al. (NeurIPS 2019)** — *CLEAR* & **Klink et al. (NeurIPS 2020)** — *Self-Paced Deep RL*: Ôn tập chống quên (`Rehearsal`) ưu tiên các level cũ có tỷ lệ thắng validation sụt giảm kết hợp mở rộng biên độ khó mượt mà.
+20. **Hessel et al. (AAAI 2019)** — *PopArt* / **Hafner et al. (2023/2025)** — *DreamerV3*, **Oh et al. (ICML 2018)** — *Self-Imitation Learning*, **Ecoffet et al. (Nature 2021)** — *Go-Explore*, & **Piterbarg, Pinto & Fergus (NeurIPS 2023)** — *NetHack is Hard to Hack*: Ổn định đa thang reward và kết hợp khởi động Behavioral Cloning (chỉ trên tập `train`) rồi tinh chỉnh RL để giải bài toán chân trời dài nhiều tầng có quái.
+
+---
+
+## Phần 2 — 10 phương pháp đúc kết cho chuỗi thực nghiệm (`M1`–`M10`)
+
+Mọi phương pháp đều giữ nguyên luật game và tập đánh giá `maze_v1:test` (90 map), Unseen BSP (270 map) và OOD Cellular Automata (270 map). Các phương pháp **Pure RL (`M1`–`M9`, `M10a`)** hoàn toàn không dùng lời giải mẫu; nhánh **Imitation-Bootstrapped RL (`M10b`)** tách riêng rõ ràng và chỉ dùng lời giải thuộc tập `train`.
+
+| Mã | Tên phương pháp | Dựa trên bài báo | Đóng góp chính cần kiểm chứng |
+|---|---|---|---|
+| **M1** | `CoordSpatial + Rehearsal PPO` | IMPALA + CoordConv + CLEAR | Sửa mù không gian (`AdaptiveAvgPool2d(1)`) và chống quên level cũ (không dùng action mask) |
+| **M2** | `MaskablePPO + CoordSpatial + PLR` | Huang & Ontañón (2022) + Jiang et al. (2021) | Loại hành động bất hợp lệ cục bộ + ưu tiên map theo L1 value error |
+| **M3** | `MaskablePPO + CoordSpatial + Rehearsal` | Tổng hợp M1 + M2 | Kết hợp biên ôn tập ổn định của M1 với Masking của M2 |
+| **M4** | `Relational MHSA + MaskablePPO + Rehearsal` | Zambaldi et al. (2019) + GTrXL (2020) | Self-Attention trên toàn bộ `9×9` ô + CLS trạng thái để bắt quan hệ chìa–cửa–quái tầm xa |
+| **M5** | `SimBa + Decoupled Actor-Critic + MaskablePPO` | Lee et al. (ICLR 2025) + Garcin et al. (ICLR 2024) | Tách riêng encoder Actor/Critic + khối SimBa LayerNorm chống nhiễu gradient từ L7–L9 |
+| **M6** | `FrameStack(4) + D4 Symmetry (8×) + MaskablePPO` | RAD/MDP Homomorphic (2020) + MiniHack | Xếp chồng 4 khung hình nhìn vận tốc quái/đạn + nhân 8× đối xứng hình học $D_4$ |
+| **M7** | `BeBold Inventory Exploration + MaskablePPO` | Zhang et al. (ICLR 2021) + E3B (2022) | Thưởng biên khám phá gắn trạng thái `(keys, doors)` để đẩy agent mở khóa cửa nhiều tầng |
+| **M8** | `RecurrentPPO (LSTM) + CoordSpatial + Rehearsal` | Ni et al. (ICML 2022) + Neural Map | Trí nhớ hồi quy LSTM cho bài toán POMDP 2–3 tầng có hành lang cụt |
+| **M9** | `Deep Repeated Conv Planning (T=5) + D4 + Decoupled MaskablePPO` | Bush et al. (ICLR 2025 Oral) + Guez (2019) + Garcin (2024) | Lõi tích chập lập kế hoạch lặp `T=5` nhịp chia sẻ trọng số + $D_4$ + tách Actor-Critic |
+| **M10a** | `ZPD + SIL + BeBold + DRC/SimBa + FS4 + D4 + Decoupled MaskablePPO` | Tổng hợp `M1`–`M9` + Oh et al. (ICML 2018 SIL) + ZPD | Nhánh **Pure RL** kết hợp toàn bộ phát hiện tốt nhất từ `M1`–`M9` kèm ZPD chống sốc biên độ khó và tự bắt chước đường thắng |
+| **M10b** | `BC (train-only, D4 8×) + MaskablePPO (DRC Planning + FS4)` | Ecoffet (Nature 2021) + Piterbarg et al. (NeurIPS 2023) | Nhánh **Imitation-Bootstrapped RL** tách riêng hoàn toàn (chỉ dùng lời giải tập `train`, tuyệt đối không rò rỉ `val`/`test`) |
+| **M11** | `M10a + Stratified Per-Level SIL + Enemy-Aware Shoot Mask` | Oh et al. (ICML 2018) + Huang & Ontañón (FLAIRS 2022) | Chia bộ nhớ SIL theo từng tầng `L1..L9` để chiến thắng hiếm ở `L7–L9` không bị đẩy ra; chặn bắn súng vô nghĩa khi không có quái trong tầm |
+| **M12** | `M11 + ZPD-FullReach` | ProCuRL / ZPD + Stratified SIL | Mở khóa dò đồng thời `L7–L9` sớm hơn sau khi làm chủ `L1–L5` để đưa thêm chuyển trạng thái `L9` vào bộ nhớ SIL |
+| **M13** | `ExIt-SIL (Per-Scenario Best-Win Self-Distillation) + True Cosine LR` | Anthony et al. (NeurIPS 2017 ExIt) + Gulcehre et al. (2023 ReST) + Andrychowicz et al. (ICLR 2021) | **100% Pure RL**: lưu duy nhất đường thắng ngắn nhất mà agent tự tìm ra trên từng `scenario_id` tập train, tự chưng cất NLL + sửa lỗi suy giảm LR theo chunk thành Cosine LR toàn cục liên tục |

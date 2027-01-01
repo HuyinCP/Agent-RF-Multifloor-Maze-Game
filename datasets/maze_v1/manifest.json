@@ -1,0 +1,49 @@
+{
+  "checksums": {
+    "build_report.json": "9f0a0f5589ecb58e72732ac36fbf4394db69d1afc10c3e291e37d7e402baa7b3",
+    "generation_config.json": "06f0c00652b3f66310f7ff148ce95f5c7a747055db4e27a2aaf3707dfc7d8f66",
+    "layouts/level_01.json": "dfcb1335213e7c8d55d3b9b69c4516657421454c79228cf8f27ae7c8d83eee77",
+    "layouts/level_02.json": "19e8f35eecc8c903851acb8bbc7f4fab811de52c93e7ded32b8a4432094d3e32",
+    "layouts/level_03.json": "bbfd150d70543ce306959cb78964655e16e06e0a7f68db95f54c0bca20b011b8",
+    "layouts/level_04.json": "4c9ab4b119e529c48cf0c651898df55d323d33f73fb0d1781e797274e07ce2ec",
+    "layouts/level_05.json": "d07740cccaea7312c4b783b65d53e15e034a2444c6cf39b7f7044e8f693953fe",
+    "layouts/level_06.json": "5300aef0e03cd07693823dbd2eda077b13b7c8a3cbe6d6d4f12174f89c8f8816",
+    "layouts/level_07.json": "d9644b0dd879d9d6096bc73beb4c52145ee10e34b4e67cc1420d41d2e72ee619",
+    "layouts/level_08.json": "88489db2153c7886841acb265a080f21bfc8c3c0ca0897930d9ea6f7823c69c2",
+    "layouts/level_09.json": "f6871527d09f2a2a6a18ff2faeef5c5b5a57d3324cf038ab285fba1e3cb20a52",
+    "scenarios/level_01.json": "196bbf6e57a804ce751a2ee4c4d88fdb762840d06e5bf730f1de3032bf706792",
+    "scenarios/level_02.json": "1c8da5637324ec88bcb48ecaf4d0ad2c044b65aab392056be3146c9f8d43308b",
+    "scenarios/level_03.json": "425b2da35849c87eda08ab5cd47e22f14adc4a3bed3d48d1b0282dbb4a8981e5",
+    "scenarios/level_04.json": "11a0e72dea5007478b3e50296f1ca0f5efcd1252cfa32139fdf024ef5ed06e54",
+    "scenarios/level_05.json": "a572858d8e8e84347961be93a6072aeb38ad0c8519c9d7f4092388df68f037b5",
+    "scenarios/level_06.json": "f62e93f6e7898441df16540b788690830b10bb8c10de0fd249152c84628517e7",
+    "scenarios/level_07.json": "f6074f3b71b6ed47aa2097875b09ffe1c8172c8bd863915a7360f714e67adee0",
+    "scenarios/level_08.json": "8eb271f7db551abe39a83b2c14a6c10d32db5859eb30583d68df6087fbc74b27",
+    "scenarios/level_09.json": "fe256539338a098525641fae80cae269ca9f97d6c614d667aeb3574cac5a393f",
+    "splits/test.json": "3fbe398a707af093de872825d49af20448c334abac375e2bed2e1fd5862254d8",
+    "splits/train.json": "05a359d6a14ca7da8febe4acf9d696d449058060ac3ee6cd3adfbd48ed44970d",
+    "splits/validation.json": "33a8551d5cdeb3af788ce5f056e231b43dc3ec5df08ae38f0d697f7ac7f2e169",
+    "statistics.json": "4d101e08f2485e9633643d1eccf71de97b76ee95b76bb5a92ea0a2d74d36a624"
+  },
+  "generator": "bsp",
+  "levels": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "name": "maze_v1",
+  "rules_version": 1,
+  "scenario_count": 900,
+  "schema_version": 1,
+  "split_sizes": {
+    "test": 90,
+    "train": 720,
+    "validation": 90
+  }
+}
