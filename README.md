@@ -6,6 +6,7 @@ The agent starts on one floor of a procedurally generated maze and must reach a 
 
 - [Architecture and reading guide (Vietnamese)](docs/ARCHITECTURE.md)
 - [Map generation → dataset → environment pipeline (Vietnamese)](docs/DATASET.md) and the verified dataset [`datasets/maze_v1`](datasets/maze_v1/)
+- [Final experiment report — Steps 8–12 & M1–M13 benchmark (Vietnamese)](docs/EXPERIMENT_REPORT.md) and [20-paper literature survey](docs/LITERATURE_AND_METHODS.md)
 - [Game environment](multi_floor_maze/mfm/env/) and [map generation](multi_floor_maze/mfm/generation/)
 - [Level and experiment settings](multi_floor_maze/mfm/config/), [models](multi_floor_maze/mfm/models/), [training](multi_floor_maze/mfm/training/) and [evaluation](multi_floor_maze/mfm/evaluation/)
 - [Research notebooks](notebooks/) and [Zeppelin guide](docs/ZEPPELIN_STRUCTURE.md)
@@ -34,7 +35,7 @@ The objective is to maximize the expected discounted return:
 
 ![RL objective: expected discounted return with gamma equal to 0.99](assets/formulas/objective.png)
 
-Calling `reset(seed=...)` generates a map with Binary Space Partitioning, connects rooms with corridors, and places the game entities. Calling `step(action)` returns `(observation, reward, terminated, truncated, info)`. `terminated=True` means the agent reached the goal or died. `truncated=True` means the episode reached its step limit. The nine configurations in `CURRICULUM` increase in difficulty from a **7x7 single-floor map** to a **13x13 three-floor map**. A custom `config` can change the map size, floor count, traps, items, enemies, and locks.
+Calling `reset(seed=...)` generates a map with Binary Space Partitioning, connects rooms with corridors, and places the game entities. Calling `step(action)` returns `(observation, reward, terminated, truncated, info)`. The goal, death, and the in-game step limit are terminal outcomes. Exceeding the budget without reaching the goal is recorded as a loss (`info["outcome"] == "timeout"`, `terminated=True`, `truncated=False`). The nine configurations in `CURRICULUM` increase in difficulty from a **7x7 single-floor map** to a **13x13 three-floor map**. A custom `config` can change the map size, floor count, traps, items, enemies, and locks.
 
 Example from the `multi_floor_maze` directory:
 
@@ -97,7 +98,7 @@ Rewards are accumulated from all events that occur during a step. The main defau
 | Explore a new cell / visit a new floor | `+0.05` / `+0.75` |
 | Take a step / hit a wall or use an invalid action | `-0.02` / `-0.12` |
 
-The environment also rewards health and ammo pickups and applies a small shooting penalty. The approach reward uses the BFS distance `d_t` from the agent to its current target:
+The environment also rewards health and ammo pickups and applies a small shooting penalty. The approach reward compares reachable BFS distances to the same subgoal, with consumable keys and persistent opened doors. A subgoal switch contributes zero approach reward.
 
 ![Approach reward based on the change in BFS distance](assets/formulas/approach_reward.png)
 
@@ -160,7 +161,7 @@ python -m mfm.training.a2c   # A2C, saves outputs/a2c_final.zip
 python -m mfm.training.ppo --dataset maze_v1   # train on stored maps, validate on its validation split
 ```
 
-Training uses four `DummyVecEnv` environments, normalizes rewards with `VecNormalize`, and progresses through the nine levels in [`CURRICULUM`](multi_floor_maze/mfm/config/curriculum.py). Each level has a budget of 100,000 to 800,000 steps and a target win rate. If the target is not reached, the script runs one additional training phase before advancing. Checkpoints are stored in `multi_floor_maze/outputs/`, which is excluded from Git.
+Training uses four `DummyVecEnv` environments, normalizes rewards with `VecNormalize`, and progresses through the nine levels in [`CURRICULUM`](multi_floor_maze/mfm/config/curriculum.py). Each level has a budget of 100,000 to 800,000 steps and a target win rate. PPO and A2C use the same per-stage budget rounded up to a shared rollout boundary. Validation runs midway and at the end. The best checkpoint advances on meeting mastery. A failed stage stops the run. Each run writes a unique directory in `multi_floor_maze/outputs/` with a summary, per-episode JSONL, best/last weights and matching VecNormalize statistics. For example, use `python -m mfm.training.ppo --dataset maze_v1 --device cuda --seed 0`.
 
 To produce a checkpoint for the evaluation script and Streamlit interface, train and evaluate an experiment:
 

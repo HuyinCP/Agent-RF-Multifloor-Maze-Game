@@ -5,6 +5,7 @@ import unittest
 
 import numpy as np
 
+from mfm.env import MazeEnv
 from mfm.env.tiles import Tile
 from mfm.generation.validation import bfs_multi, bfs_reachable_set
 from mfm.solvers.state_space import solve
@@ -40,6 +41,50 @@ def puzzle(*layers):
 
 
 class SolverTests(unittest.TestCase):
+    def test_subgoal_switch_and_unreachable_second_door(self):
+        md = puzzle(["#######", "#SKDDG#", "#######"])
+        env = MazeEnv()
+        env.reset(options={"map_data": md})
+        _, _, _, _, info = env.step(3)
+        self.assertEqual(info["keys_collected"], 1)
+        self.assertEqual(info["approach_reward"], 0)
+        self.assertIsNone(env._cached_dist)  # One key cannot open two doors.
+        _, _, _, _, info = env.step(3)
+        self.assertEqual(info["doors_opened"], 1)
+        self.assertEqual(info["approach_reward"], 0)
+
+    def test_key_switch_with_reachable_goal_and_ordinary_progress(self):
+        env = MazeEnv()
+        env.reset(options={"map_data": puzzle(["########", "#SK.D.G#", "########"])})
+        self.assertEqual(env.step(3)[4]["approach_reward"], 0)
+        self.assertEqual(env.step(3)[4]["approach_reward"], env.R["approach"])
+
+    def test_timeout_is_terminal_and_last_step_win_counts(self):
+        env = MazeEnv(config={"max_steps": 1})
+        md = puzzle(["#####", "#SG.#", "#####"])
+        env.reset(options={"map_data": md})
+        _, reward, terminated, truncated, info = env.step(2)
+        self.assertEqual((terminated, truncated, info["outcome"], info["win"]),
+                         (True, False, "timeout", False))
+        self.assertLessEqual(reward, env.R["timeout"])
+        self.assertEqual(env.step(3)[1:4], (0.0, True, False))
+        env.reset(options={"map_data": md})
+        _, _, terminated, truncated, info = env.step(3)
+        self.assertEqual((terminated, truncated, info["outcome"]), (True, False, "win"))
+
+    def test_dash_away_and_walk_back_has_zero_net_approach_reward(self):
+        env = MazeEnv()
+        md = puzzle(["#########", "#...S..G#", "#########"])
+        env.reset(options={"map_data": md})
+        _, _, _, _, i1 = env.step(2)  # face left & walk 1 away (+1 dist)
+        _, _, _, _, i2 = env.step(8)  # dash 2 left (+2 dist)
+        _, _, _, _, i3 = env.step(3)  # walk 1 right (-1 dist)
+        _, _, _, _, i4 = env.step(3)  # walk 1 right (-1 dist)
+        _, _, _, _, i5 = env.step(3)  # walk 1 right (-1 dist, back at S)
+        self.assertEqual((env.agent.x, env.agent.y), md["start"][:2])
+        net_approach = sum(i["approach_reward"] for i in (i1, i2, i3, i4, i5))
+        self.assertAlmostEqual(net_approach, 0.0, places=6)
+
     def test_second_key_after_first_door_and_stair(self):
         md = puzzle(
             ["#######", "#GDK^.#", "#######"],

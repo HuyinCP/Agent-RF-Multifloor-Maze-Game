@@ -3,24 +3,30 @@
 from dataclasses import dataclass
 
 N_ENVS = 4
+PPO_ROLLOUT_STEPS = 256
+A2C_ROLLOUT_STEPS = 16
 LOG_INTERVAL = 10_000
 EXPERIMENT_DEVICE = "cuda"
 
 
 @dataclass(frozen=True)
 class TrainingRun:
-    """Policy options and baseline-specific retry and save behavior."""
+    """Policy and dataset options for a training run."""
 
     algorithm: str
     device: str = "cpu"
     gamma: float = 0.99
     ent_coef: float = 0.01
     features_dim: int = 128
+    # Retained for older callers. Both algorithms now use fixed, equal budgets.
     fixed_retry: bool = False
     save_after_evaluation: bool = False
     # None keeps on-the-fly procedural maps; a name such as "maze_v1" trains on
     # its train split and runs mastery checks on its validation split.
     dataset: str | None = None
+    extractor: str = "global"
+    seed: int | None = None
+    max_train_per_level: int | None = None
 
 
 CURRICULUM_PLAN = [

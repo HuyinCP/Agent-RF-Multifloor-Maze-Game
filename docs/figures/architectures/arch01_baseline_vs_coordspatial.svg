@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="620" viewBox="0 0 1180 620">
+<defs>
+<marker id="arr" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#3B3B3B"/></marker>
+<marker id="arr-red" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#C0392B"/></marker>
+<marker id="arr-blue" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#24558F"/></marker>
+<marker id="arr-green" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#2E6B38"/></marker>
+<marker id="arr-purple" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#5B3A82"/></marker>
+<marker id="arr-orange" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#E67E22"/></marker>
+<marker id="arr-teal" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#1B6B6B"/></marker>
+<marker id="arr-gray" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#8E96A4"/></marker>
+<filter id="sh" x="-12%" y="-12%" width="128%" height="132%"><feDropShadow dx="0" dy="1.8" stdDeviation="2.2" flood-color="#000000" flood-opacity="0.075"/></filter>
+<radialGradient id="sphereGrad" cx="35%" cy="30%" r="68%"><stop offset="0%" stop-color="#F8FBFF"/><stop offset="48%" stop-color="#DCE6F2"/><stop offset="85%" stop-color="#B0C0D4"/><stop offset="100%" stop-color="#8C9DB5"/></radialGradient>
+</defs>
+<rect width="1180" height="620" fill="#FFFFFF"/>
+<text x="38" y="46" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="21" font-weight="700" fill="#1A1A1A">Baseline CNN</text>
+<text x="38" y="66" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" fill="#555B66">SmallDictExtractor · PPO / A2C Wave 1  (79% stationary · 18.1% Test)</text>
+<rect x="44" y="96" width="92" height="92" rx="7" fill="#F8FAFC" stroke="#3B3B3B" stroke-width="1.4" filter="url(#sh)"/>
+<rect x="44.8" y="96.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="57.942857142857136" y="96.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="96.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="96.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="96.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="96.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.65714285714286" y="96.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="44.4" y="109.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="109.94285714285714" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="109.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="109.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="97.37142857142857" y="109.94285714285714" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="110.11428571428571" y="109.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="109.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="122.68571428571428" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="123.08571428571427" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="122.68571428571428" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="122.68571428571428" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="97.37142857142857" y="123.08571428571427" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="110.11428571428571" y="122.68571428571428" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="122.68571428571428" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.54285714285714" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="70.68571428571428" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.11428571428571" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="135.82857142857145" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="148.97142857142856" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="149.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="71.08571428571427" y="149.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="83.82857142857144" y="148.97142857142856" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="148.97142857142856" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="149.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.25714285714287" y="148.97142857142856" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="162.11428571428573" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.54285714285714" y="162.11428571428573" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="71.08571428571427" y="162.51428571428573" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="83.82857142857144" y="162.11428571428573" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="162.11428571428573" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="162.51428571428573" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.25714285714287" y="162.11428571428573" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.8" y="175.65714285714287" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="57.54285714285714" y="175.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="70.68571428571428" y="175.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="175.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="175.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.11428571428571" y="175.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.65714285714286" y="175.65714285714287" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<circle cx="90.0" cy="142.0" r="4.731428571428571" fill="#2563EB" stroke="#1E3A8A" stroke-width="1.0"/>
+<circle cx="91.57714285714286" cy="141.21142857142857" r="1.3142857142857143" fill="#FFFFFF"/>
+<circle cx="114.44571428571427" cy="115.71428571428572" r="2.3657142857142857" fill="#FACC15" stroke="#A16207" stroke-width="0.9"/>
+<line x1="116.81142857142856" y1="115.71428571428572" x2="120.22857142857141" y2="115.71428571428572" stroke="#A16207" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="119.17714285714285" y1="115.71428571428572" x2="119.17714285714285" y2="117.81714285714287" stroke="#A16207" stroke-width="1.2"/>
+<rect x="111.68571428571428" y="137.0057142857143" width="9.2" height="9.988571428571428" rx="1.8" fill="#FB923C" stroke="#9A3412" stroke-width="0.9"/>
+<circle cx="116.28571428571428" cy="141.73714285714289" r="1.4457142857142857" fill="#7C2D12"/>
+<polygon points="76.85714285714286,124.38857142857144 81.32571428571428,128.85714285714286 76.85714285714286,133.3257142857143 72.38857142857144,128.85714285714286" fill="#EF4444" stroke="#991B1B" stroke-width="0.9"/>
+<polygon points="90.0,163.4 91.2,166.6 94.6,166.8 92.0,168.9 92.9,172.2 90.0,170.4 87.1,172.2 88.0,168.9 85.4,166.8 88.8,166.6" fill="#22C55E" stroke="#166534" stroke-width="0.8"/>
+<rect x="44" y="96" width="92" height="92" rx="7" fill="none" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="90" y="203" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.5" fill="#555B66" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">o</tspan><tspan font-style="italic" dy="4" font-size="72%">vis</tspan><tspan dy="-4">&#8203;</tspan>  (16×9×9)</text>
+<rect x="54" y="224" width="72" height="34" rx="7" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="90.0" y="241.68" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" font-style="italic" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">o</tspan><tspan font-style="italic" dy="4" font-size="72%">vec</tspan><tspan dy="-4">&#8203;</tspan></text>
+<text x="90" y="270" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11" fill="#555B66" text-anchor="middle" dominant-baseline="middle">(15,)</text>
+<rect x="184" y="112" width="134" height="60" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="251.0" y="135.4" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">2-Layer CNN</text>
+<text x="251.0" y="155.2" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">3×3 (32 → 64)</text>
+<rect x="184" y="214" width="134" height="52" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="251.0" y="234.28" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Vec MLP</text>
+<text x="251.0" y="251.44" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">15 → 64 → 64</text>
+<line x1="138" y1="142" x2="182" y2="142" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="128" y1="240" x2="182" y2="240" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="368" y="108" width="144" height="68" rx="10" fill="#F8CECC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="440.0" y="134.52" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#7A1C1C" text-anchor="middle" dominant-baseline="middle">1×1 AvgPool</text>
+<text x="440.0" y="156.96" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#991B1B" text-anchor="middle" dominant-baseline="middle">Spatial Collapse</text>
+<rect x="536" y="112" width="60" height="60" rx="7" fill="#F8FAFC" stroke="#3B3B3B" stroke-width="1.4" filter="url(#sh)"/>
+<rect x="538" y="114" width="56" height="56" rx="5" fill="#FADBD8"/>
+<circle cx="566.0" cy="142.0" r="14.399999999999999" fill="#E6B0AA" stroke="#C0392B" stroke-width="1.2" stroke-dasharray="3,2"/>
+<text x="566.0" y="142.6" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#C0392B" text-anchor="middle" dominant-baseline="middle">1×1</text>
+<line x1="320" y1="142" x2="366" y2="142" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="514" y1="142" x2="534" y2="142" stroke="#C0392B" stroke-width="1.6" marker-end="url(#arr-red)"/>
+<rect x="634" y="114" width="82" height="130" rx="12" fill="#F2F3F5"/>
+<rect x="646" y="126" width="58" height="38" rx="7" fill="#F8CECC" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="675.0" y="145.76" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">64</text>
+<rect x="646" y="194" width="58" height="38" rx="7" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="675.0" y="213.76" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">64</text>
+<text x="675" y="178" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#555B66" text-anchor="middle" dominant-baseline="middle">‖</text>
+<text x="675" y="258" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11" fill="#555B66" text-anchor="middle" dominant-baseline="middle">cat (128)</text>
+<line x1="598" y1="145" x2="644" y2="145" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M 320,240 C 460,240 530,213 644,213" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="756" y="146" width="118" height="66" rx="10" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="815.0" y="171.74" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Fusion</text>
+<text x="815.0" y="193.51999999999998" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">128 → 128</text>
+<line x1="718" y1="179" x2="754" y2="179" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="910" y="146" width="130" height="66" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="975.0" y="171.74" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Policy Model</text>
+<text x="975.0" y="193.51999999999998" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">π</tspan><tspan font-style="italic" dy="4" font-size="72%">θ</tspan><tspan dy="-4">&#8203;</tspan> (unmasked)</text>
+<line x1="876" y1="179" x2="908" y2="179" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1072" y="159" width="44" height="40" rx="7" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="1094.0" y="179.8" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="17" font-style="italic" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">a</tspan><tspan font-style="italic" dy="4" font-size="72%">t</tspan><tspan dy="-4">&#8203;</tspan></text>
+<line x1="1042" y1="179" x2="1070" y2="179" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="38" y1="300" x2="1000" y2="300" stroke="#8A8F98" stroke-width="2.1" stroke-dasharray="7,6" stroke-linecap="round"/>
+<text x="38" y="338" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="21" font-weight="700" fill="#1A1A1A">CoordSpatial + Mask</text>
+<text x="38" y="358" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" fill="#555B66">M1–M3 · IMPALA ResNet + CoordConv + 3-Branch Readout  (4% stationary · 58.9% Test)</text>
+<rect x="44" y="396" width="92" height="92" rx="7" fill="#F8FAFC" stroke="#3B3B3B" stroke-width="1.4" filter="url(#sh)"/>
+<rect x="44.8" y="396.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="57.942857142857136" y="396.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="396.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="396.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="396.4" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="396.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.65714285714286" y="396.8" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="44.4" y="409.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="409.9428571428572" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="409.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="409.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="97.37142857142857" y="409.9428571428572" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="110.11428571428571" y="409.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="409.54285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="422.68571428571425" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="423.0857142857143" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="70.68571428571428" y="422.68571428571425" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="422.68571428571425" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="97.37142857142857" y="423.0857142857143" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="110.11428571428571" y="422.68571428571425" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="422.68571428571425" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.54285714285714" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="70.68571428571428" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.11428571428571" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.25714285714287" y="435.8285714285714" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="448.97142857142853" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.942857142857136" y="449.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="71.08571428571427" y="449.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="83.82857142857144" y="448.97142857142853" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="448.97142857142853" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="449.37142857142857" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.25714285714287" y="448.97142857142853" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.4" y="462.1142857142857" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="57.54285714285714" y="462.1142857142857" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="71.08571428571427" y="462.51428571428573" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="83.82857142857144" y="462.1142857142857" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="462.1142857142857" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.5142857142857" y="462.51428571428573" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="123.25714285714287" y="462.1142857142857" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="44.8" y="475.6571428571429" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<rect x="57.54285714285714" y="475.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="70.68571428571428" y="475.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="83.82857142857144" y="475.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="96.97142857142858" y="475.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="110.11428571428571" y="475.25714285714287" width="12.342857142857142" height="12.342857142857142" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.6"/>
+<rect x="123.65714285714286" y="475.6571428571429" width="11.542857142857143" height="11.542857142857143" rx="2" fill="#475569"/>
+<circle cx="90.0" cy="442.0" r="4.731428571428571" fill="#2563EB" stroke="#1E3A8A" stroke-width="1.0"/>
+<circle cx="91.57714285714286" cy="441.2114285714286" r="1.3142857142857143" fill="#FFFFFF"/>
+<circle cx="114.44571428571427" cy="415.7142857142857" r="2.3657142857142857" fill="#FACC15" stroke="#A16207" stroke-width="0.9"/>
+<line x1="116.81142857142856" y1="415.7142857142857" x2="120.22857142857141" y2="415.7142857142857" stroke="#A16207" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="119.17714285714285" y1="415.7142857142857" x2="119.17714285714285" y2="417.81714285714287" stroke="#A16207" stroke-width="1.2"/>
+<rect x="111.68571428571428" y="437.0057142857143" width="9.2" height="9.988571428571428" rx="1.8" fill="#FB923C" stroke="#9A3412" stroke-width="0.9"/>
+<circle cx="116.28571428571428" cy="441.7371428571429" r="1.4457142857142857" fill="#7C2D12"/>
+<polygon points="76.85714285714286,424.3885714285714 81.32571428571428,428.85714285714283 76.85714285714286,433.32571428571424 72.38857142857144,428.85714285714283" fill="#EF4444" stroke="#991B1B" stroke-width="0.9"/>
+<polygon points="90.0,463.4 91.2,466.6 94.6,466.8 92.0,468.9 92.9,472.2 90.0,470.4 87.1,472.2 88.0,468.9 85.4,466.8 88.8,466.6" fill="#22C55E" stroke="#166534" stroke-width="0.8"/>
+<rect x="44" y="396" width="92" height="92" rx="7" fill="none" stroke="#3B3B3B" stroke-width="1.4"/>
+<line x1="50" y1="388" x2="130" y2="388" stroke="#24558F" stroke-width="1.2" marker-end="url(#arr-blue)"/>
+<text x="146" y="388" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="11" font-style="italic" fill="#24558F" text-anchor="middle" dominant-baseline="middle">x</text>
+<line x1="36" y1="402" x2="36" y2="482" stroke="#24558F" stroke-width="1.2" marker-end="url(#arr-blue)"/>
+<text x="36" y="497" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="11" font-style="italic" fill="#24558F" text-anchor="middle" dominant-baseline="middle">y</text>
+<text x="90" y="504" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.5" font-style="italic" fill="#24558F" text-anchor="middle" dominant-baseline="middle">vis ⊕ (dx, dy)</text>
+<rect x="54" y="530" width="72" height="34" rx="7" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="90.0" y="547.68" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" font-style="italic" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">o</tspan><tspan font-style="italic" dy="4" font-size="72%">vec</tspan><tspan dy="-4">&#8203;</tspan></text>
+<text x="90" y="576" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11" fill="#555B66" text-anchor="middle" dominant-baseline="middle">(15,) / (60,)</text>
+<rect x="184" y="412" width="140" height="62" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="254.0" y="436.18" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">IMPALA Stem</text>
+<text x="254.0" y="456.64" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">ResBlocks 32→64</text>
+<rect x="184" y="520" width="140" height="52" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="254.0" y="540.28" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Vec Net</text>
+<text x="254.0" y="557.44" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">LN · V → 64</text>
+<line x1="138" y1="443" x2="182" y2="443" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="128" y1="546" x2="182" y2="546" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="368" y="378" width="168" height="148" rx="14" fill="#F2F3F5"/>
+<rect x="380" y="390" width="144" height="34" rx="7" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="452.0" y="407.68" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">3×3 Pool (144)</text>
+<rect x="380" y="435" width="144" height="34" rx="7" fill="#EFE5F8" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="452.0" y="452.68" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Center 3×3 (72)</text>
+<rect x="380" y="480" width="144" height="34" rx="7" fill="#D9EFEF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="452.0" y="497.68" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Global Max (64)</text>
+<path d="M 326,443 C 348,443 352,407 378,407" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<line x1="326" y1="443" x2="378" y2="452" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M 326,443 C 348,443 352,497 378,497" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="584" y="450" width="126" height="66" rx="10" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="647.0" y="475.74" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">LN Fusion</text>
+<text x="647.0" y="497.52" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">344 → 128</text>
+<path d="M 526,407 C 556,407 556,459 582,459" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M 526,452 C 554,452 554,475 582,475" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M 526,497 C 554,497 556,491 582,491" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<path d="M 326,546 C 470,546 530,507 582,507" fill="none" stroke="#3B3B3B" stroke-width="1.6" stroke-linecap="round" marker-end="url(#arr)"/>
+<rect x="746" y="450" width="126" height="66" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="809.0" y="475.74" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Policy Model</text>
+<text x="809.0" y="497.52" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">π</tspan><tspan font-style="italic" dy="4" font-size="72%">θ</tspan><tspan dy="-4">&#8203;</tspan> (MaskablePPO)</text>
+<line x1="712" y1="483" x2="744" y2="483" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="908" y="450" width="126" height="66" rx="10" fill="#E2F0D9" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="971.0" y="475.74" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#2E6B38" text-anchor="middle" dominant-baseline="middle">Action Mask</text>
+<text x="971.0" y="497.52" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">Invalid → −∞</text>
+<line x1="874" y1="483" x2="906" y2="483" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1070" y="463" width="46" height="40" rx="7" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="1093.0" y="483.8" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="17" font-style="italic" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">a</tspan><tspan font-style="normal" dy="-5" font-size="70%">*</tspan><tspan dy="5">&#8203;</tspan></text>
+<line x1="1036" y1="483" x2="1068" y2="483" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="1030" y="228" width="120" height="211" rx="14" fill="#F2F3F5"/>
+<rect x="1041" y="240" width="98" height="40" rx="8" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.35"/>
+<text x="1090.0" y="252.188" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Trained</text>
+<text x="1090.0" y="267.812" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Models</text>
+<rect x="1041" y="289" width="98" height="40" rx="8" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.35"/>
+<text x="1090.0" y="301.188" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Spatial</text>
+<text x="1090.0" y="316.812" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Fusion</text>
+<rect x="1041" y="338" width="98" height="40" rx="8" fill="#E2F0D9" stroke="#3B3B3B" stroke-width="1.35"/>
+<text x="1090.0" y="350.188" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Action</text>
+<text x="1090.0" y="365.812" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Mask</text>
+<rect x="1041" y="387" width="98" height="40" rx="8" fill="#F8CECC" stroke="#3B3B3B" stroke-width="1.35"/>
+<text x="1090.0" y="407.4" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.6" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Bottleneck</text>
+</svg>

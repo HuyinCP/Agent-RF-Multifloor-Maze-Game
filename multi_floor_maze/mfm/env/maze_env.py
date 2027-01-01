@@ -21,6 +21,7 @@ from mfm.generation.generator import ProceduralMapGenerator
 from mfm.generation.validation import bfs_reachable_set
 from mfm.mechanics.ballistics import BallisticsEngine
 from mfm.mechanics.stealth import StealthSystem
+from mfm.solvers.state_space import StaticMaze
 
 
 class MazeEnv(gym.Env):
@@ -39,6 +40,7 @@ class MazeEnv(gym.Env):
         split=None,
         level=None,
         scenario_id=None,
+        max_per_level=None,
     ):
         super().__init__()
         self.map_mode = map_mode or (
@@ -62,7 +64,11 @@ class MazeEnv(gym.Env):
             if self.map_mode == "dataset" and split is None:
                 split = "train"
             self.source = ScenarioSource(
-                dataset if dataset is not None else "maze_v1", split, level, scenario_id
+                dataset if dataset is not None else "maze_v1",
+                split,
+                level,
+                scenario_id,
+                max_per_level=max_per_level,
             )
         else:
             raise ValueError(f"Unknown map_mode: {self.map_mode}")
@@ -93,8 +99,8 @@ class MazeEnv(gym.Env):
         self.win = False
         self.total_reward = 0
         self._lasers = []
-        self._cached_dist = 999
-        self._cache_key_state = None
+        self._cached_dist = None
+        self._cached_goal = None
         self.max_theoretical_reward = 0.0
 
     def _estimate_reward_upper_bound(self, map_data):
@@ -138,21 +144,19 @@ class MazeEnv(gym.Env):
                 val += R.get("goal", 0.0)
         return float(val)
 
-    def _compute_distance(self):
-        return compute_distance(self.agent, self.floors, self._dynamic_goal())
-
     def _dynamic_goal(self):
         return dynamic_goal(self.agent, self.floors, self.goal)
 
-    def _key_door_state(self):
-        """Invalidate the distance cache on position or inventory changes."""
-        return (self.agent.keys, self.agent.x, self.agent.y, self.agent.floor)
-
     def _update_distance_cache(self, force=False):
-        new_state = self._key_door_state()
-        if force or new_state != self._cache_key_state:
-            self._cached_dist = self._compute_distance()
-            self._cache_key_state = new_state
+        if force:
+            self._maze = StaticMaze(self.floors)
+            self._distance_cache = {}
+        state = (self.agent.x, self.agent.y, self.agent.floor, self.agent.keys)
+        if state not in self._distance_cache:
+            target = self._dynamic_goal()
+            distance = compute_distance(self.agent, self.floors, target, self._maze)
+            self._distance_cache[state] = target, distance
+        self._cached_goal, self._cached_dist = self._distance_cache[state]
 
     def reset(self, *, seed=None, options=None):
         """Restore a new copy of one scenario, or generate a seeded procedural map."""
@@ -235,20 +239,20 @@ class MazeEnv(gym.Env):
         self.done = False
         self.win = False
         self.total_reward = 0
+        self.keys_collected = self.doors_opened = self.floor_changes = 0
         self.agent.steps = 0
         self.agent.visited = {(sx, sy, sf)}
         self._lasers = []
-        self._cache_key_state = None
         self._update_distance_cache(force=True)
 
         return self._obs(), self._info()
 
     def step(self, action):
         if self.done:
-            timeout = self.outcome == "timeout"
-            return self._obs(), 0.0, not timeout, timeout, self._info()
+            return self._obs(), 0.0, True, False, self._info()
 
-        dist_old = self._cached_dist
+        old_goal, dist_old = self._cached_goal, self._cached_dist
+        old_floor = self.agent.floor
         self.agent.old_x, self.agent.old_y = self.agent.x, self.agent.y
 
         a = int(action)
@@ -306,16 +310,15 @@ class MazeEnv(gym.Env):
                 pk2 = (self.agent.x, self.agent.y, self.agent.floor)
                 if pk2 not in self.agent.visited:
                     r += self.R["stairs"]
-                key_door_changed = True
             elif t == Tile.STAIR_DOWN and self.agent.floor > 0:
                 self.agent.floor -= 1
                 pk2 = (self.agent.x, self.agent.y, self.agent.floor)
                 if pk2 not in self.agent.visited:
                     r += self.R["stairs"]
-                key_door_changed = True
             else:
                 r += self.R["wall"]
 
+        self.floor_changes += int(old_floor != self.agent.floor)
         pk = (self.agent.x, self.agent.y, self.agent.floor)
         if pk not in self.agent.visited:
             self.agent.visited.add(pk)
@@ -324,8 +327,11 @@ class MazeEnv(gym.Env):
         # Approach reward: use cached distance, only recompute when needed
         self._update_distance_cache(force=key_door_changed)
         dist_new = self._cached_dist
-        if self.R.get("approach", 0) > 0:
-            r += self.R["approach"] * np.clip(dist_old - dist_new, -1, 1)
+        approach = 0.0
+        # Exact potential difference prevents dash-away/walk-back reward farming.
+        if old_goal == self._cached_goal and dist_old is not None and dist_new is not None:
+            approach = self.R["approach"] * float(dist_old - dist_new)
+            r += approach
 
         for ev, _ in self.ballistics.update(self.floors, self.enemies, self.agent):
             if ev == "kill":
@@ -375,14 +381,11 @@ class MazeEnv(gym.Env):
 
         self.outcome = outcome(self.agent, self.goal, self.max_steps)
         self.win = self.outcome == "win"
-        term = self.outcome in ("death", "win")
-        trunc = self.outcome == "timeout"
-        if term:
-            r += self.R["goal" if self.win else "death"]
-
-        self.done = term or trunc
+        self.done = self.outcome != "continue"
+        if self.done:
+            r += self.R["goal" if self.win else self.outcome]
         self.total_reward += r
-        return self._obs(), float(r), term, trunc, self._info()
+        return self._obs(), float(r), self.done, False, dict(self._info(), approach_reward=float(approach))
 
     def _try_move(self, nx, ny):
         """Returns (reward, key_door_changed)."""
@@ -395,6 +398,7 @@ class MazeEnv(gym.Env):
             return self.R["wall"], False
         if t == Tile.DOOR:
             if self.agent.keys > 0:
+                self.doors_opened += 1
                 self.agent.keys -= 1
                 g[ny][nx] = Tile.FLOOR
                 self.agent.x, self.agent.y = nx, ny
@@ -407,6 +411,7 @@ class MazeEnv(gym.Env):
             self.agent.damage(1)
             rv += self.R["trap"]
         elif t == Tile.KEY:
+            self.keys_collected += 1
             self.agent.keys += 1
             g[ny][nx] = Tile.FLOOR
             rv += self.R["key"]
@@ -431,7 +436,7 @@ class MazeEnv(gym.Env):
     def _obs(self):
         g = self.floors[self.agent.floor]
         bp = self.ballistics.positions(self.agent.floor)
-        dg = self._dynamic_goal()
+        dg = self._cached_goal
         v, vec = build_observation(
             g,
             self.agent,
@@ -460,6 +465,9 @@ class MazeEnv(gym.Env):
             "keys": self.agent.keys,
             "total_reward": self.total_reward,
             "enemies_alive": sum(1 for e in self.enemies if e.alive),
+            "keys_collected": self.keys_collected,
+            "doors_opened": self.doors_opened,
+            "floor_changes": self.floor_changes,
             "explored": len(self.agent.visited),
             "max_theoretical_reward": getattr(self, "max_theoretical_reward", None),
         }

@@ -17,28 +17,39 @@ def evaluate(
     level=None,
     split="validation",
 ):
-    """Use the training seed range, or a stored split when a dataset is given."""
-    if dataset is not None:
-        return evaluate_scenarios(model, dataset, split, level, n_episodes)
-    if seeds is None:
-        seeds = range(9000, 9000 + n_episodes)
-    results = [
-        play_episode(model, copy.deepcopy(level_config), seed)
-        for seed in seeds[:n_episodes]
-    ]
+    """Return raw mean reward and success rate on the selected evaluation maps."""
+    results = evaluation_episodes(model, level_config, n_episodes, seeds, dataset, level, split)
+    return _means(results)
+
+
+def _means(results):
     return float(np.mean([r for r, _ in results])), float(
         np.mean([info["win"] for _, info in results])
     )
+
+
+def evaluation_episodes(model, level_config, n_episodes=30, seeds=None, dataset=None,
+                        level=None, split="validation"):
+    if dataset is not None:
+        return _scenario_episodes(model, dataset, split, level, n_episodes)
+    if n_episodes is None:
+        n_episodes = 30 if seeds is None else len(seeds)
+    if seeds is None:
+        seeds = range(9000, 9000 + n_episodes)
+    return [play_episode(model, copy.deepcopy(level_config), seed) for seed in seeds[:n_episodes]]
+
+
+def _scenario_episodes(model, dataset, split, level, limit):
+    env = MazeEnv(dataset=dataset, split=split, level=level)
+    try:
+        return [_rollout(model, env, {"scenario_id": sid}) for sid in env.source.pool[:limit]]
+    finally:
+        env.close()
 
 
 def evaluate_scenarios(model, dataset, split="test", level=None, limit=None):
-    """Play every stored scenario of a split once, in ID order."""
-    env = MazeEnv(dataset=dataset, split=split, level=level)
-    ids = env.source.pool[:limit]
-    results = [_rollout(model, env, {"scenario_id": sid}) for sid in ids]
-    return float(np.mean([r for r, _ in results])), float(
-        np.mean([info["win"] for _, info in results])
-    )
+    """Play each selected stored scenario once, in ID order."""
+    return _means(_scenario_episodes(model, dataset, split, level, limit))
 
 
 def play_episode(model, cfg, seed):
@@ -70,15 +81,9 @@ def evaluate_one_level(model_or_none, level, n_maps, seed_base, label="model"):
     for seed in seeds:
         total_r, info = play_episode(model_or_none, cfg, seed)
         steps = info["steps"]
-        trunc = info["truncated"]
         returns_list.append(total_r)
         steps_list.append(steps)
-        if info.get("win", False):
-            terminations["win"] += 1
-        elif trunc:
-            terminations["timeout"] += 1
-        else:
-            terminations["death"] += 1
+        terminations[info["outcome"]] += 1
         mt = info.get("max_theoretical_reward")
         if mt is not None:
             max_theoretical_list.append(mt)

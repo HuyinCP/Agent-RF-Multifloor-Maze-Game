@@ -14,15 +14,16 @@ def main():
         choices=list(EXPERIMENTS),
         help="Chỉ chạy 1 thí nghiệm (exp1_ppo, exp2_a2c, ...)",
     )
-    args = ap.parse_args()
+    from mfm.training.trainer import add_run_options, train_from_options
 
-    from mfm.training.trainer import train
+    add_run_options(ap)
+    args = ap.parse_args()
 
     to_run = [args.only] if args.only else list(EXPERIMENTS)
     for exp_id in to_run:
         spec = EXPERIMENTS[exp_id]
         print(spec["name"])
-        train(exp_id, spec["run"])
+        train_from_options(exp_id, spec["run"], args)
     print("\n" + "=" * 60)
     print("TẤT CẢ THÍ NGHIỆM HOÀN TẤT")
     print("=" * 60)

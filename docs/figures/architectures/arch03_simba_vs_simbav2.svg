@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="650" viewBox="0 0 1180 650">
+<defs>
+<marker id="arr" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#3B3B3B"/></marker>
+<marker id="arr-red" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#C0392B"/></marker>
+<marker id="arr-blue" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#24558F"/></marker>
+<marker id="arr-green" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#2E6B38"/></marker>
+<marker id="arr-purple" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#5B3A82"/></marker>
+<marker id="arr-orange" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#E67E22"/></marker>
+<marker id="arr-teal" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#1B6B6B"/></marker>
+<marker id="arr-gray" viewBox="0 0 10 8" refX="8.8" refY="4" markerWidth="7.5" markerHeight="6" orient="auto-start-reverse"><path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="#8E96A4"/></marker>
+<filter id="sh" x="-12%" y="-12%" width="128%" height="132%"><feDropShadow dx="0" dy="1.8" stdDeviation="2.2" flood-color="#000000" flood-opacity="0.075"/></filter>
+<radialGradient id="sphereGrad" cx="35%" cy="30%" r="68%"><stop offset="0%" stop-color="#F8FBFF"/><stop offset="48%" stop-color="#DCE6F2"/><stop offset="85%" stop-color="#B0C0D4"/><stop offset="100%" stop-color="#8C9DB5"/></radialGradient>
+</defs>
+<rect width="1180" height="650" fill="#FFFFFF"/>
+<line x1="538" y1="38" x2="538" y2="616" stroke="#8A8F98" stroke-width="2.1" stroke-dasharray="7,6" stroke-linecap="round"/>
+<text x="38" y="46" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="21" font-weight="700" fill="#1A1A1A">M5: SimBa</text>
+<text x="38" y="66" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" fill="#555B66">Lee et al. (ICLR 2025) · Pre-LN Euclidean Residual</text>
+<rect x="88" y="92" width="232" height="52" rx="10" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="204.0" y="112.28" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">CoordSpatial</text>
+<text x="204.0" y="129.44" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">width = 256</text>
+<line x1="204" y1="146" x2="204" y2="174" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="56" y="178" width="296" height="336" rx="16" fill="#F2F3F5"/>
+<text x="284" y="198" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" font-weight="700" fill="#555B66" text-anchor="middle" dominant-baseline="middle">2× SimBa Block</text>
+<rect x="122" y="218" width="164" height="42" rx="10" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="204.0" y="239.42000000000002" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">LayerNorm</text>
+<rect x="122" y="282" width="164" height="46" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="204.0" y="299.94" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Linear · ReLU</text>
+<text x="204.0" y="315.12" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">256 → 512</text>
+<rect x="122" y="350" width="164" height="46" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="204.0" y="367.94" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Linear</text>
+<text x="204.0" y="383.12" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">512 → 256</text>
+<circle cx="204" cy="456" r="17" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="204" y="456.8" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">+</text>
+<line x1="204" y1="262" x2="204" y2="280" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="204" y1="330" x2="204" y2="348" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="204" y1="398" x2="204" y2="437" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M 204,166 C 84,166 78,198 78,314 C 78,430 92,456 185,456" fill="none" stroke="#24558F" stroke-width="1.8" stroke-linecap="round" marker-end="url(#arr-blue)"/>
+<text x="66" y="315" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="16.5" font-weight="700" font-style="italic" fill="#24558F" text-anchor="middle" dominant-baseline="middle">x</text>
+<text x="268" y="456" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.5" font-style="italic" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">x + f(x)</text>
+<rect x="88" y="550" width="232" height="54" rx="10" fill="#E2F0D9" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="204.0" y="571.06" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">LN → Linear → LN · ReLU</text>
+<text x="204.0" y="588.88" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">256 → 128</text>
+<line x1="204" y1="475" x2="204" y2="548" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<circle cx="442" cy="334" r="24" fill="none" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,3"/>
+<circle cx="442" cy="334" r="48" fill="none" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,3"/>
+<circle cx="442" cy="334" r="72" fill="none" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,3"/>
+<line x1="442" y1="334" x2="464" y2="322" stroke="#C0392B" stroke-width="1.6" marker-end="url(#arr-red)"/>
+<line x1="464" y1="322" x2="488" y2="300" stroke="#C0392B" stroke-width="1.6" marker-end="url(#arr-red)"/>
+<line x1="488" y1="300" x2="508" y2="272" stroke="#C0392B" stroke-width="1.8" marker-end="url(#arr-red)"/>
+<text x="442" y="238" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14" font-weight="700" fill="#C0392B" text-anchor="middle" dominant-baseline="middle">Euclidean <tspan font-style="normal">ℝ</tspan><tspan font-style="normal" dy="-5" font-size="70%">256</tspan><tspan dy="5">&#8203;</tspan></text>
+<text x="442" y="430" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" font-weight="700" fill="#C0392B" text-anchor="middle" dominant-baseline="middle">‖x‖, ‖W‖ ↑ over long RL</text>
+<text x="442" y="448" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.5" fill="#555B66" text-anchor="middle" dominant-baseline="middle">(risks plasticity loss)</text>
+<text x="564" y="46" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="21" font-weight="700" fill="#1A1A1A">M15: SimBaV2</text>
+<text x="564" y="66" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" fill="#555B66">Lee et al. (ICML 2025 Spotlight) · Hyperspherical Normalization + LERP</text>
+<rect x="618" y="92" width="224" height="52" rx="10" fill="#DAE8FC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="730.0" y="112.28" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">CoordSpatial + Embed</text>
+<text x="730.0" y="129.44" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">L2Norm(<tspan font-style="italic">W</tspan><tspan font-style="normal" dy="4" font-size="72%">emb</tspan><tspan dy="-4">&#8203;</tspan> <tspan font-style="italic">x</tspan><tspan font-style="italic" dy="4" font-size="72%">0</tspan><tspan dy="-4">&#8203;</tspan>) ∈ S²⁵⁵</text>
+<line x1="730" y1="146" x2="730" y2="174" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="562" y="178" width="310" height="336" rx="16" fill="#F2F3F5"/>
+<text x="800" y="198" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="12.2" font-weight="700" fill="#555B66" text-anchor="middle" dominant-baseline="middle">3× SimBaV2 Block</text>
+<rect x="654" y="218" width="166" height="46" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="737.0" y="235.94" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.5" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Linear ⊙ scale · ReLU</text>
+<text x="737.0" y="251.12" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">256 → 512 (no bias)</text>
+<rect x="654" y="286" width="166" height="44" rx="10" fill="#FFF2CC" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="737.0" y="303.16" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Linear</text>
+<text x="737.0" y="317.68" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">512 → 256 (no bias)</text>
+<rect x="672" y="352" width="130" height="32" rx="7" fill="#FFFFFF" stroke="#3B3B3B" stroke-width="1.4"/>
+<text x="737.0" y="368.64" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">L2Norm → <tspan font-style="italic">h ∈ S</tspan><tspan font-style="normal" dy="-5" font-size="70%">255</tspan><tspan dy="5">&#8203;</tspan></text>
+<rect x="642" y="412" width="190" height="72" rx="10" fill="#D9EFEF" stroke="#3B3B3B" stroke-width="1.5"/>
+<text x="737.0" y="440.08" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15" fill="#1B6B6B" text-anchor="middle" dominant-baseline="middle">Spherical LERP</text>
+<text x="737.0" y="463.84" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">L2Norm((1−α)x + αh)</text>
+<line x1="736" y1="266" x2="736" y2="284" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="736" y1="332" x2="736" y2="350" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="736" y1="386" x2="736" y2="410" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M 730,166 C 618,166 612,200 612,318 C 612,426 614,448 640,448" fill="none" stroke="#24558F" stroke-width="1.8" stroke-linecap="round" marker-end="url(#arr-blue)"/>
+<text x="582" y="315" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.0" font-weight="700" font-style="italic" fill="#24558F" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">x ∈ S</tspan><tspan font-style="normal" dy="-5" font-size="70%">255</tspan><tspan dy="5">&#8203;</tspan></text>
+<rect x="618" y="550" width="224" height="54" rx="10" fill="#E2F0D9" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="730.0" y="571.06" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14.2" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Scaled Readout (256→128)</text>
+<text x="730.0" y="588.88" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#555B66" text-anchor="middle" dominant-baseline="middle">L2Norm(<tspan font-style="italic">W</tspan><tspan font-style="normal" dy="4" font-size="72%">out</tspan><tspan dy="-4">&#8203;</tspan> <tspan font-style="italic">h</tspan><tspan font-style="italic" dy="4" font-size="72%">3</tspan><tspan dy="-4">&#8203;</tspan>) ⊙ <tspan font-style="italic">s</tspan><tspan font-style="normal" dy="4" font-size="72%">out</tspan><tspan dy="-4">&#8203;</tspan></text>
+<line x1="730" y1="486" x2="730" y2="548" stroke="#3B3B3B" stroke-width="1.6" marker-end="url(#arr)"/>
+<circle cx="1026" cy="262" r="100" fill="url(#sphereGrad)" stroke="#5A6C82" stroke-width="1.4" filter="url(#sh)"/>
+<ellipse cx="1026" cy="262" rx="100" ry="27.0" fill="none" stroke="#64748B" stroke-width="1.0" stroke-dasharray="4,3.5" opacity="0.75"/>
+<circle cx="1026" cy="262" r="3.2" fill="#1A1A1A"/>
+<line x1="1026" y1="262" x2="961.721239031346" y2="185.3955556881022" stroke="#24558F" stroke-width="1.8" marker-end="url(#arr-blue)"/>
+<line x1="1026" y1="262" x2="1115.8794046299167" y2="218.16288532109226" stroke="#1B6B6B" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+<line x1="961.7" y1="185.4" x2="1115.9" y2="218.2" stroke="#B7791F" stroke-width="1.6" stroke-dasharray="5,3"/>
+<line x1="1026.4676685827458" y1="199.15783413395803" x2="1026.7441749126006" y2="162.00276901984006" stroke="#C0392B" stroke-width="2.1" marker-end="url(#arr-red)"/>
+<circle cx="961.7" cy="185.4" r="4.5" fill="#24558F" stroke="#FFFFFF" stroke-width="1.3"/>
+<circle cx="1115.9" cy="218.2" r="4.5" fill="#1B6B6B" stroke="#FFFFFF" stroke-width="1.3"/>
+<circle cx="1026.5" cy="199.2" r="4.5" fill="#B7791F" stroke="#FFFFFF" stroke-width="1.3"/>
+<circle cx="1026.7" cy="162.0" r="4.5" fill="#C0392B" stroke="#FFFFFF" stroke-width="1.3"/>
+<text x="951.721239031346" y="177.3955556881022" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14" font-weight="700" fill="#24558F" text-anchor="end" dominant-baseline="middle"><tspan font-style="italic">x ∈ S</tspan><tspan font-style="normal" dy="-5" font-size="70%">255</tspan><tspan dy="5">&#8203;</tspan></text>
+<text x="1125.8794046299167" y="212.16288532109226" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="14" font-weight="700" fill="#1B6B6B" text-anchor="start" dominant-baseline="middle"><tspan font-style="italic">h ∈ S</tspan><tspan font-style="normal" dy="-5" font-size="70%">255</tspan><tspan dy="5">&#8203;</tspan></text>
+<text x="1028.7441749126006" y="146.00276901984006" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15" font-weight="700" fill="#C0392B" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">x</tspan><tspan font-style="normal" dy="4" font-size="72%">out</tspan><tspan dy="-4">&#8203;</tspan></text>
+<rect x="972.5" y="208.2" width="102" height="20" rx="5" fill="#FFFFFF" opacity="0.86"/>
+<text x="1023.4676685827458" y="218.65783413395803" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="12.5" font-weight="700" font-style="italic" fill="#8F5B00" text-anchor="middle" dominant-baseline="middle">(1−α)x + αh</text>
+<text x="1026" y="384" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="13.5" font-weight="700" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle">Unit Hypersphere <tspan font-style="italic">S</tspan><tspan font-style="normal" dy="-5" font-size="70%">255</tspan><tspan dy="5">&#8203;</tspan>  (‖x‖₂ = 1)</text>
+<rect x="926" y="444" width="226" height="76" rx="10" fill="#F8CECC" stroke="#3B3B3B" stroke-width="1.5" filter="url(#sh)"/>
+<text x="1039.0" y="473.64" font-family="Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif" font-size="15" fill="#7A1C1C" text-anchor="middle" dominant-baseline="middle">Weight Projection</text>
+<text x="1039.0" y="498.72" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.8" fill="#1A1A1A" text-anchor="middle" dominant-baseline="middle"><tspan font-style="italic">W</tspan><tspan font-style="italic" dy="4" font-size="72%">i</tspan><tspan dy="-4">&#8203;</tspan> ← <tspan font-style="italic">W</tspan><tspan font-style="italic" dy="4" font-size="72%">i</tspan><tspan dy="-4">&#8203;</tspan> / ‖<tspan font-style="italic">W</tspan><tspan font-style="italic" dy="4" font-size="72%">i</tspan><tspan dy="-4">&#8203;</tspan>‖₂  (row-wise)</text>
+<text x="1039" y="536" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.3" fill="#555B66" text-anchor="middle" dominant-baseline="middle">post-step: embed, fc1, fc2, out_proj</text>
+<text x="1039" y="556" font-family="Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif" font-size="11.2" font-style="italic" fill="#C0392B" text-anchor="middle" dominant-baseline="middle">bounds norms & sustains plasticity</text>
+<path d="M 924,482 C 888,482 898,118 844,118" fill="none" stroke="#C0392B" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5,4" marker-end="url(#arr-red)"/>
+<path d="M 924,482 C 892,482 894,241 822,241" fill="none" stroke="#C0392B" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5,4" marker-end="url(#arr-red)"/>
+<path d="M 924,482 C 892,482 894,308 822,308" fill="none" stroke="#C0392B" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5,4" marker-end="url(#arr-red)"/>
+<path d="M 924,482 C 896,482 900,577 844,577" fill="none" stroke="#C0392B" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="5,4" marker-end="url(#arr-red)"/>
+</svg>

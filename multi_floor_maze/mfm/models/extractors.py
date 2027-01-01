@@ -14,6 +14,7 @@ class _DictEncoder(BaseFeaturesExtractor):
         observation_space: spaces.Dict,
         features_dim: int,
         channels: tuple[int, int],
+        grid_size: int = 1,
     ):
         super().__init__(observation_space, features_dim)
         first, hidden = channels
@@ -23,7 +24,7 @@ class _DictEncoder(BaseFeaturesExtractor):
             nn.ReLU(),
             nn.Conv2d(first, hidden, kernel_size=3, padding=1),
             nn.ReLU(),
-            nn.AdaptiveAvgPool2d(1),
+            nn.AdaptiveAvgPool2d(grid_size),
             nn.Flatten(),
         )
         vec_dim = observation_space["vector"].shape[0]
@@ -33,7 +34,8 @@ class _DictEncoder(BaseFeaturesExtractor):
             nn.Linear(hidden, hidden),
             nn.ReLU(),
         )
-        self.fusion = nn.Sequential(nn.Linear(2 * hidden, features_dim), nn.ReLU())
+        fusion_dim = hidden * (grid_size**2 + 1)
+        self.fusion = nn.Sequential(nn.Linear(fusion_dim, features_dim), nn.ReLU())
 
     def forward(self, obs):
         vis = self.cnn(obs["visual"])
@@ -53,3 +55,10 @@ class SmallDictExtractor64(_DictEncoder):
 
     def __init__(self, observation_space: spaces.Dict, features_dim: int = 64):
         super().__init__(observation_space, features_dim, channels=(24, 48))
+
+
+class SpatialDictExtractor(_DictEncoder):
+    """Preserve a 3x3 grid of visual features for directional actions."""
+
+    def __init__(self, observation_space: spaces.Dict, features_dim: int = 128):
+        super().__init__(observation_space, features_dim, channels=(32, 64), grid_size=3)

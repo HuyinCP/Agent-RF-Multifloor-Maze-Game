@@ -9,6 +9,7 @@ DEFAULT_REWARDS = {
     "door_lk": -0.15,
     "kill": 1.25,
     "dmg": -2.0,
+    "timeout": -5.0,
     "death": -18.0,
     "stairs": 0.75,
     "explore": 0.05,

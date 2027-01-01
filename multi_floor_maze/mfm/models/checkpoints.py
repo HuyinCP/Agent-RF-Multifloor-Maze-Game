@@ -10,7 +10,18 @@ logger = logging.getLogger(__name__)
 
 
 def model_type_for(name):
-    return "A2C" if "a2c" in name.lower() else "PPO"
+    low = name.lower()
+    if "sota_pqn" in low or "pqn" in low:
+        return "SOTA_PQN"
+    if "sota_spo" in low or "spo" in low or low.endswith(".pt"):
+        return "SOTA_SPO"
+    if "maskable" in low:
+        return "MaskablePPO"
+    if "recurrent" in low or "lstm" in low:
+        return "RecurrentPPO"
+    if "a2c" in low:
+        return "A2C"
+    return "PPO"
 
 
 def experiment_paths(name):
@@ -50,15 +61,53 @@ def list_available_models():
 
 def load_model(model_type, path):
     """Import the RL stack only when a checkpoint is requested."""
+    path = Path(path)
+    if path.suffix == ".pt" or model_type in ("SOTA_SPO", "SOTA_PQN"):
+        import torch
+
+        payload = torch.load(path, map_location="cpu", weights_only=False)
+        kind = payload.get("kind") or model_type
+        if kind == "SOTA_PQN":
+            from mfm.training.pqn_btr import load_sota_pqn_checkpoint
+
+            return load_sota_pqn_checkpoint(path, device="cpu")
+        from mfm.training.sota_rl import load_sota_spo_checkpoint
+
+        return load_sota_spo_checkpoint(path, device="cpu")
+
     from stable_baselines3 import A2C, DQN, PPO
 
-    from mfm.models.extractors import SmallDictExtractor, SmallDictExtractor64
+    from mfm.models.advanced_extractors import (
+        CoordSpatialExtractor,
+        DeepPlanningConvExtractor,
+        RelationalSpatialExtractor,
+        SimBaCoordExtractor,
+        SimBaV2CoordExtractor,
+        SpectralDRCExtractor,
+    )
+    from mfm.models.extractors import (
+        SmallDictExtractor,
+        SmallDictExtractor64,
+        SpatialDictExtractor,
+    )
 
     custom = {
         "SmallDictExtractor": SmallDictExtractor,
         "SmallDictExtractor64": SmallDictExtractor64,
+        "SpatialDictExtractor": SpatialDictExtractor,
+        "CoordSpatialExtractor": CoordSpatialExtractor,
+        "RelationalSpatialExtractor": RelationalSpatialExtractor,
+        "SimBaCoordExtractor": SimBaCoordExtractor,
+        "SimBaV2CoordExtractor": SimBaV2CoordExtractor,
+        "DeepPlanningConvExtractor": DeepPlanningConvExtractor,
+        "SpectralDRCExtractor": SpectralDRCExtractor,
     }
     loaders = {"PPO": PPO, "A2C": A2C, "DQN": DQN}
+    if model_type in ("RecurrentPPO", "MaskablePPO"):
+        from sb3_contrib import MaskablePPO, RecurrentPPO
+
+        loaders["RecurrentPPO"] = RecurrentPPO
+        loaders["MaskablePPO"] = MaskablePPO
     if model_type not in loaders:
         raise ValueError(f"Unknown model type: {model_type}")
     return loaders[model_type].load(str(path), device="cpu", custom_objects=custom)

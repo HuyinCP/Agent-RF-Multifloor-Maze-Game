@@ -69,7 +69,8 @@ class StaticMaze:
         return distances
 
     def shortest_path(
-        self, start: Position, goal: Position, blocked_doors: Iterable[Position] = ()
+        self, start: Position, goal: Position, blocked_doors: Iterable[Position] = (),
+        *, initial_keys: int = 0,
     ) -> list[int] | None:
         """BFS on (position, collected keys, opened doors), with reusable passages."""
         blocked = {tuple(door) for door in blocked_doors}
@@ -90,7 +91,7 @@ class StaticMaze:
 
             # Every opened door consumes one key. Revisiting a key or an
             # unlocked door leaves the corresponding bit unchanged.
-            available = collected.bit_count() - opened.bit_count()
+            available = initial_keys + collected.bit_count() - opened.bit_count()
             for action, dest in self.edges[pos]:
                 if dest in blocked:
                     continue

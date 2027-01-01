@@ -13,12 +13,24 @@ from mfm.config.training import N_ENVS
 from mfm.env import MazeEnv
 
 
-def make_env(level_config, seed=None, dataset=None, level=None, split="train"):
+def make_env(
+    level_config,
+    seed=None,
+    dataset=None,
+    level=None,
+    split="train",
+    max_per_level=None,
+):
     def _init():
         if dataset is None:
             env = MazeEnv(config=copy.deepcopy(level_config))
         else:
-            env = MazeEnv(dataset=dataset, split=split, level=level)
+            env = MazeEnv(
+                dataset=dataset,
+                split=split,
+                level=level,
+                max_per_level=max_per_level,
+            )
         if seed is not None:
             env.reset(seed=seed)
         return env
@@ -27,18 +39,24 @@ def make_env(level_config, seed=None, dataset=None, level=None, split="train"):
 
 
 def make_vec_env(
-    level_config, n_envs=N_ENVS, normalize=True, dataset=None, level=None, split="train"
+    level_config, n_envs=N_ENVS, normalize=True, dataset=None, level=None, split="train",
+    seed=0, gamma=0.99, max_per_level=None,
 ):
     envs = DummyVecEnv(
         [
             make_env(
-                level_config, seed=i * 1000, dataset=dataset, level=level, split=split
+                level_config,
+                seed=seed + i * 1000,
+                dataset=dataset,
+                level=level,
+                split=split,
+                max_per_level=max_per_level,
             )
             for i in range(n_envs)
         ]
     )
     if normalize:
         envs = VecNormalize(
-            envs, norm_obs=False, norm_reward=True, clip_reward=10.0, gamma=0.99
+            envs, norm_obs=False, norm_reward=True, clip_reward=10.0, gamma=gamma
         )
     return envs

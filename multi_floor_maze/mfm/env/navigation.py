@@ -1,8 +1,7 @@
 """Subgoal selection and BFS distance for reward shaping."""
 
-from collections import deque
-
 from mfm.env.tiles import Tile
+from mfm.solvers.state_space import StaticMaze
 
 
 def dynamic_goal(agent, floors, goal):
@@ -25,39 +24,11 @@ def dynamic_goal(agent, floors, goal):
     return goal
 
 
-def compute_distance(agent, floors, dg):
-    """BFS distance from the agent to the current subgoal."""
-    gx, gy, gf = dg
-    ax, ay, af = agent.x, agent.y, agent.floor
-    if ax == gx and ay == gy and af == gf:
-        return 0
-    h, w = floors[0].shape
-    vis = {(ax, ay, af)}
-    q = deque([(ax, ay, af, 0)])
-    while q:
-        cx, cy, cf, d = q.popleft()
-        for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
-            nx, ny = cx + dx, cy + dy
-            if 0 <= nx < w and 0 <= ny < h and (nx, ny, cf) not in vis:
-                t = int(floors[cf][ny][nx])
-                if t != int(Tile.WALL) and not (
-                    t == int(Tile.DOOR) and agent.keys == 0
-                ):
-                    if nx == gx and ny == gy and cf == gf:
-                        return d + 1
-                    vis.add((nx, ny, cf))
-                    q.append((nx, ny, cf, d + 1))
-        ct = int(floors[cf][cy][cx])
-        if ct == int(Tile.STAIR_UP) and cf < len(floors) - 1:
-            next_floor = cf + 1
-        elif ct == int(Tile.STAIR_DOWN) and cf > 0:
-            next_floor = cf - 1
-        else:
-            continue
-        destination = (cx, cy, next_floor)
-        if destination not in vis:
-            if destination == (gx, gy, gf):
-                return d + 1
-            vis.add(destination)
-            q.append((*destination, d + 1))
-    return 999
+def compute_distance(agent, floors, dg, maze=None):
+    """Shortest feasible walk/stair route with the current inventory."""
+    if maze is None:
+        maze = StaticMaze(floors)
+    path = maze.shortest_path(
+        (agent.x, agent.y, agent.floor), dg, initial_keys=agent.keys
+    )
+    return None if path is None else len(path)
