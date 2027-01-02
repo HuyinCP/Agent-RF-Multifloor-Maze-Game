@@ -70,6 +70,9 @@ def render_frame(env, step_num=0, total_reward=0.0, model_name="PPO"):
     FONT_UNIT = _get_font(FONT_SIZE_UNIT)
     FONT_HUD = _get_font(FONT_SIZE_HUD)
     FONT_HUD_TITLE = _get_font(FONT_SIZE_HUD_TITLE)
+    title_width = FONT_HUD_TITLE.getlength(model_name)
+    if title_width > HUD_W - 16:
+        FONT_HUD_TITLE = _get_font(max(1, int(FONT_SIZE_HUD_TITLE * (HUD_W - 16) / title_width)))
     FONT_HUD_BIG = _get_font(28)
     g = env.floors[env.agent.floor]
     h, w = g.shape

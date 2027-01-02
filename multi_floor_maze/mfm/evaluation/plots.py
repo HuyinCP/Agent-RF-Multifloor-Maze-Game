@@ -807,8 +807,10 @@ def plot_paired_before_after(
         ymin = 60.0 if min_val >= 65.0 else 0.0
 
     _apply_style(font_size=16, axes_linewidth=2.4)
-    fig, axes = plt.subplots(1, 3, figsize=(18.5, 5.4), sharey=True)
-    x = np.arange(n, dtype=float)
+    fig_w = max(18.5, 3.55 * n)
+    fig, axes = plt.subplots(1, 3, figsize=(fig_w, 5.5), sharey=True)
+    spacing = 1.16 if n >= 6 else 1.0
+    x = np.arange(n, dtype=float) * spacing
     width = 0.36
     ymax = 108.0 if ymin >= 50.0 else 114.0
     yticks = list(range(int(ymin), 101, 10 if ymin >= 50.0 else 20))
@@ -874,7 +876,8 @@ def plot_paired_before_after(
 
         ax.set_title(title, fontsize=19, pad=12)
         ax.set_xticks(x)
-        ax.set_xticklabels([lbl for lbl, _, _ in valid], fontsize=13.5)
+        ax.set_xticklabels([lbl for lbl, _, _ in valid], fontsize=12.4 if n >= 6 else 13.5)
+        ax.set_xlim(x[0] - 0.65, x[-1] + 0.65)
         ax.set_ylim(ymin, ymax)
         ax.set_yticks(yticks)
         ax.spines["left"].set_bounds(ymin, 100.0)

@@ -27,81 +27,8 @@ from mfm.env.wrappers import (
     transform_obs_d4,
 )
 from mfm.generation.cellular_automata import generate_ca_map
-from mfm.models.checkpoints import load_model, model_type_for
+from mfm.models.checkpoints import load_model, resolve_checkpoint
 from mfm.paths import EVALS_DIR
-
-
-def resolve_checkpoint(spec):
-    """Resolve 'random', a .zip checkpoint, or a training run directory."""
-    if spec == "random":
-        return {"label": "random", "model_type": None, "path": None, "run_status": "baseline"}
-    path = Path(spec)
-    if path.is_dir():
-        summary_path = path / "summary.json"
-        summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
-        algo = summary.get("config", {}).get("algorithm")
-        algo_map = {
-            "ppo": "PPO",
-            "a2c": "A2C",
-            "dqn": "DQN",
-            "maskable_ppo": "MaskablePPO",
-            "recurrent_ppo": "RecurrentPPO",
-            "sota_spo": "SOTA_SPO",
-            "sota_pqn": "SOTA_PQN",
-        }
-        mtype = algo_map.get(algo.lower(), algo.upper()) if algo else model_type_for(path.name)
-        status = summary.get("status", "unknown")
-        final_zip = path / "final.zip"
-        final_pt = path / "final.pt"
-        if final_pt.is_file():
-            ckpt = final_pt
-            stage_tag = "final"
-        elif final_zip.is_file():
-            ckpt = final_zip
-            stage_tag = "final"
-        else:
-            levels = summary.get("levels", [])
-            mastered = [row["level"] for row in levels if row.get("mastered")]
-            if mastered:
-                lvl = max(mastered)
-                ckpt = path / f"level_{lvl}" / "best.zip"
-                stage_tag = f"level_{lvl}_best_mastered"
-            elif levels:
-                lvl = max(row["level"] for row in levels)
-                ckpt = path / f"level_{lvl}" / "best.zip"
-                stage_tag = f"level_{lvl}_best"
-            else:
-                ckpts = sorted(list(path.glob("*.pt")) + list(path.glob("*.zip")))
-                if not ckpts:
-                    raise FileNotFoundError(f"No checkpoints found in {path}")
-                ckpt = ckpts[-1]
-                stage_tag = ckpt.stem
-        return {
-            "label": path.name,
-            "model_type": mtype,
-            "path": ckpt,
-            "run_status": status,
-            "checkpoint_tag": stage_tag,
-            "seed": summary.get("config", {}).get("seed"),
-            "algorithm": algo,
-            "frame_stack": int(summary.get("frame_stack", 1)),
-            "action_mask": bool(summary.get("action_mask", mtype == "MaskablePPO")),
-            "enemy_aware_shoot": bool(summary.get("enemy_aware_shoot", False)),
-            "recurrent": bool(summary.get("recurrent", mtype == "RecurrentPPO")),
-            "highest_mastered_level": max(
-                (row["level"] for row in summary.get("levels", []) if row.get("mastered")),
-                default=0,
-            ),
-        }
-    if path.is_file() and path.suffix in (".zip", ".pt"):
-        return {
-            "label": path.stem,
-            "model_type": model_type_for(path.name),
-            "path": path,
-            "run_status": "checkpoint",
-            "checkpoint_tag": path.stem,
-        }
-    raise FileNotFoundError(f"Cannot resolve model specification: {spec}")
 
 
 def _wrap_eval_env(env, *, frame_stack=1, action_mask=False, enemy_aware_shoot=False):
@@ -145,19 +72,36 @@ def rollout_episode(
     enemy_aware_shoot=False,
     recurrent=False,
     d4_tta=False,
+    action_reranker=None,
+    on_frame=None,
 ):
-    """Run one episode and collect detailed outcome, return, efficiency and progress metrics."""
+    """Run one episode, optionally calling on_frame(env, return_so_far, terminal)."""
+    if action_reranker is not None and (model is None or not action_mask or d4_tta or not deterministic):
+        raise ValueError("Action risk reranking requires a deterministic 1× policy with action masking")
     obs, _ = env.reset(seed=seed, options=options)
     base = env.unwrapped
     total = 0.0
     stationary = 0
+    risk_gate_steps = 0
+    risk_action_changes = 0
     lstm_states = None
     tta_states = [None] * 8
     episode_start = np.ones((1,), dtype=bool)
+    if on_frame is not None:
+        on_frame(base, total, False)
     while True:
         before = (base.agent.x, base.agent.y, base.agent.floor)
         if model is None:
             action = int(rng.integers(env.action_space.n)) if rng is not None else int(env.action_space.sample())
+        elif action_reranker is not None:
+            masks = compute_action_mask(base, enemy_aware_shoot=enemy_aware_shoot)
+            probs, lstm_states = _predict_probs_any(
+                model, obs, state=lstm_states, episode_start=episode_start, masks=masks, action_mask=True
+            )
+            action, gate_active, changed = action_reranker(obs, probs, masks)
+            risk_gate_steps += int(gate_active)
+            risk_action_changes += int(changed)
+            episode_start = np.zeros((1,), dtype=bool)
         elif d4_tta:
             masks = compute_action_mask(base, enemy_aware_shoot=enemy_aware_shoot) if action_mask else np.ones(10, dtype=bool)
             canon_probs = np.zeros(10, dtype=np.float64)
@@ -203,9 +147,11 @@ def rollout_episode(
         total += float(reward)
         after = (base.agent.x, base.agent.y, base.agent.floor)
         stationary += int(before == after)
+        if on_frame is not None:
+            on_frame(base, total, term or trunc)
         if term or trunc:
             steps = max(1, int(info["steps"]))
-            return {
+            metrics = {
                 "scenario_id": info.get("scenario_id"),
                 "layout_id": info.get("layout_id"),
                 "outcome": info["outcome"],
@@ -221,6 +167,9 @@ def rollout_episode(
                 "floor_changes": int(info["floor_changes"]),
                 "stationary_ratio": float(stationary / steps),
             }
+            if action_reranker is not None:
+                metrics.update(risk_gate_steps=risk_gate_steps, risk_action_changes=risk_action_changes)
+            return metrics
 
 
 def aggregate_episodes(episodes):
@@ -270,6 +219,7 @@ def benchmark_dataset(
     enemy_aware_shoot=False,
     recurrent=False,
     d4_tta=False,
+    action_reranker=None,
 ):
     """Evaluate one policy on every scenario in the chosen dataset split."""
     ds = dataset if isinstance(dataset, Dataset) else Dataset(dataset)
@@ -302,6 +252,7 @@ def benchmark_dataset(
                     enemy_aware_shoot=enemy_aware_shoot,
                     recurrent=recurrent,
                     d4_tta=d4_tta,
+                    action_reranker=action_reranker,
                 )
                 ep["level"] = level
                 ep["solution_length"] = sol_len
@@ -344,6 +295,7 @@ def benchmark_procedural(
     enemy_aware_shoot=False,
     recurrent=False,
     d4_tta=False,
+    action_reranker=None,
 ):
     """Evaluate one policy on freshly generated unseen maps (BSP or alternate OOD generator)."""
     rng = np.random.default_rng(seed)
@@ -377,6 +329,7 @@ def benchmark_procedural(
                     enemy_aware_shoot=enemy_aware_shoot,
                     recurrent=recurrent,
                     d4_tta=d4_tta,
+                    action_reranker=action_reranker,
                 )
                 ep["level"] = level
                 ep["map_seed"] = map_seed
@@ -449,19 +402,32 @@ def _benchmark_one_worker(task):
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     import torch
     torch.set_num_threads(1)
-    spec, label_override, group_override, dataset, split, procedural_maps, ood_ca_maps, seed_base, out_dir, d4_tta = task
+    (
+        spec, label_override, group_override, dataset, split, procedural_maps,
+        ood_ca_maps, seed_base, out_dir, d4_tta, risk_head_path, risk_strength,
+    ) = task
     meta = resolve_checkpoint(spec)
     if label_override is not None:
         meta["label"] = label_override
     meta["group"] = group_override if group_override is not None else meta["label"]
     meta["d4_tta"] = bool(d4_tta)
     model = None if meta["path"] is None else load_model(meta["model_type"], meta["path"])
+    action_reranker = None
+    if risk_head_path is not None:
+        from mfm.models.action_risk import ActionRiskReranker, load_action_risk_head
+
+        head = load_action_risk_head(risk_head_path)
+        if meta.get("frame_stack", 1) != head.frame_stack:
+            raise ValueError(f"{meta['label']}: frame stack does not match risk head")
+        action_reranker = ActionRiskReranker(head, risk_strength)
+        meta.update(action_risk_head=str(risk_head_path), risk_strength=risk_strength)
     eval_kw = dict(
         frame_stack=meta.get("frame_stack", 1),
         action_mask=meta.get("action_mask", False),
         enemy_aware_shoot=meta.get("enemy_aware_shoot", False),
         recurrent=meta.get("recurrent", False),
         d4_tta=bool(d4_tta),
+        action_reranker=action_reranker,
     )
     ds_eval = benchmark_dataset(model, dataset=dataset, split=split, **eval_kw)
     proc_eval = (
@@ -504,8 +470,14 @@ def main(argv=None):
     ap.add_argument("--seed-base", type=int, default=20000)
     ap.add_argument("--workers", type=int, default=1, help="Parallel worker processes across models")
     ap.add_argument("--d4-tta", action="store_true", help="Enable 8-fold D4 equivariant test-time augmentation")
+    ap.add_argument("--risk-head", type=Path, help="Action risk head checkpoint for masked 1× evaluation")
+    ap.add_argument("--risk-strength", type=float, default=0.0, help="Risk penalty weight (0 is the matched baseline)")
     ap.add_argument("--output-dir", type=Path, default=EVALS_DIR / "benchmark")
     args = ap.parse_args(argv)
+    if args.risk_head is not None and args.d4_tta:
+        ap.error("--risk-head requires 1× inference")
+    if args.risk_head is None and args.risk_strength != 0:
+        ap.error("--risk-strength requires --risk-head")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     tasks = []
@@ -515,6 +487,7 @@ def main(argv=None):
         tasks.append((
             spec, lbl, grp, args.dataset, args.split,
             args.procedural_maps, args.ood_ca_maps, args.seed_base, str(args.output_dir), args.d4_tta,
+            args.risk_head, args.risk_strength,
         ))
 
     if args.workers > 1 and len(tasks) > 1:

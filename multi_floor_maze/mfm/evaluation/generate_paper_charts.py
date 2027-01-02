@@ -21,18 +21,14 @@ from mfm.evaluation.plots import (
     plot_overall_bars,
     plot_paired_before_after,
 )
-
-
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
+from mfm.paths import EVALS_DIR, FIGURES_DIR, OUTPUTS
 
 
 def _default_paths() -> tuple[Path, Path, Path]:
-    root = _repo_root()
     return (
-        root / "multi_floor_maze" / "outputs" / "evals" / "final_unified_benchmark",
-        root / "multi_floor_maze" / "outputs" / "run_summaries",
-        root / "docs" / "figures",
+        EVALS_DIR / "final_unified_benchmark",
+        OUTPUTS / "run_summaries",
+        FIGURES_DIR / "charts",
     )
 
 
@@ -72,6 +68,7 @@ def generate_all_charts(
         ("m10a_pure_drc", "M10a: ZPD + SIL (Pure RL)", PALETTE["blue_pale"]),
         ("m13_pure_exitsil_drc_tta", "M13: ExIt-SIL + TTA (Pure RL)", PALETTE["blue_light"]),
         ("m16_sota_pqn_btr", "M16: PQN-BTR (Off-Policy RL)", PALETTE["teal"]),
+        ("m17_sota_drc_gru", "M17: DRC-GRU + SPO (Pure RL)", PALETTE["blue_mid"]),
         ("m15_sota_simbav2", "M15: SimBaV2 + SPO (Pure RL)", PALETTE["blue_secondary"]),
         ("m14_sota_spo_drc_tta", "M14: SPO + HL-Gauss + TTA (Pure RL)", PALETTE["blue_main"]),
         (
@@ -87,8 +84,8 @@ def generate_all_charts(
         summary,
         fig1_path,
         method_specs=fig1_specs,
-        separator_before=12,
-        bold_index=11,
+        separator_before=13,
+        bold_index=12,
     )
     outputs.append(fig1_path)
 
@@ -104,6 +101,7 @@ def generate_all_charts(
         ("m13_pure_exitsil_drc", "+ ExIt-SIL (M13)"),
         ("m13_pure_exitsil_drc_tta", "+ D4-TTA (M13+TTA)"),
         ("m16_sota_pqn_btr", "M16: PQN-BTR (Off-Policy)"),
+        ("m17_sota_drc_gru", "M17: DRC-GRU + SPO + HL-Gauss"),
         ("m15_sota_simbav2", "M15: SimBaV2 + SPO + HL-Gauss"),
         ("m14_sota_spo_drc", "M14: DRC + SPO + HL-Gauss"),
         ("m14_sota_spo_drc_tta", "M14 + D4-TTA (Pure RL SOTA)"),
@@ -183,6 +181,13 @@ def generate_all_charts(
             {"marker": "^", "linewidth": 2.3, "markersize": 5.8, "zorder": 5, "min_evals": 10},
         ),
         (
+            "M17: DRC-GRU + SPO + HL-Gauss",
+            _find_runs(run_summaries_dir, "m17_sota_drc_gru_spo_hlgauss_maze_v1_"),
+            "#5E718A",
+            "-",
+            {"marker": "P", "linewidth": 2.2, "markersize": 5.6, "zorder": 5, "min_evals": 10},
+        ),
+        (
             "M16: PQN-BTR (Off-Policy, mean + seeds)",
             _find_runs(run_summaries_dir, "m16_sota_pqn_btr_munchausen_maze_v1_"),
             PALETTE["teal_main"],
@@ -234,6 +239,7 @@ def generate_all_charts(
         ("m14_sota_spo_drc_tta", "M14: SPO + HL-Gauss + TTA (Pure RL)"),
         ("m14_sota_spo_drc", "M14: SPO + HL-Gauss + DRC (Pure RL)"),
         ("m15_sota_simbav2", "M15: SimBaV2 + SPO (Pure RL)"),
+        ("m17_sota_drc_gru", "M17: DRC-GRU + SPO (Pure RL)"),
         ("m16_sota_pqn_btr", "M16: PQN-BTR (Off-Policy RL)"),
         ("m13_pure_exitsil_drc_tta", "M13: ExIt-SIL + DRC + TTA (Pure RL)"),
         ("m13_pure_exitsil_drc", "M13: ExIt-SIL + DRC (Pure RL)"),
@@ -329,6 +335,7 @@ def generate_all_charts(
         ("M13\nSimBa", "m13_pure_exitsil_simba", "m13_pure_exitsil_simba_tta"),
         ("M13\nDRC", "m13_pure_exitsil_drc", "m13_pure_exitsil_drc_tta"),
         ("M16\nPQN-BTR", "m16_sota_pqn_btr", "m16_sota_pqn_btr_tta"),
+        ("M17\nDRC-GRU", "m17_sota_drc_gru", "m17_sota_drc_gru_tta"),
         ("M15\nSimBaV2", "m15_sota_simbav2", "m15_sota_simbav2_tta"),
         ("M14\nSPO-DRC", "m14_sota_spo_drc", "m14_sota_spo_drc_tta"),
     ]
@@ -379,7 +386,7 @@ def generate_all_charts(
 
 def main(argv=None):
     default_bench, default_runs, default_out = _default_paths()
-    ap = argparse.ArgumentParser(description="Generate all 7 figures4papers-style paper charts")
+    ap = argparse.ArgumentParser(description="Generate the eight benchmark charts")
     ap.add_argument("--benchmark-dir", type=Path, default=default_bench)
     ap.add_argument("--run-summaries-dir", type=Path, default=default_runs)
     ap.add_argument("--out-dir", type=Path, default=default_out)

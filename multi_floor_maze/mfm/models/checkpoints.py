@@ -1,5 +1,6 @@
 """Checkpoint discovery, experiment aliases and CPU loading."""
 
+import json
 import logging
 from pathlib import Path
 
@@ -7,6 +8,84 @@ from mfm.config.experiments import EXPERIMENTS
 from mfm.paths import OUTPUTS, ROOT
 
 logger = logging.getLogger(__name__)
+
+ALGORITHMS = {
+    "ppo": "PPO",
+    "a2c": "A2C",
+    "dqn": "DQN",
+    "maskable_ppo": "MaskablePPO",
+    "recurrent_ppo": "RecurrentPPO",
+    "sota_spo": "SOTA_SPO",
+    "sota_pqn": "SOTA_PQN",
+}
+
+
+def read_run_summary(run_dir):
+    summary = run_dir / "summary.json"
+    return json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else {}
+
+
+def resolve_checkpoint(spec):
+    """Resolve a benchmark model alias, explicit file, or training run directory."""
+    if spec == "random":
+        return {"label": "random", "model_type": None, "path": None, "run_status": "baseline"}
+
+    path = Path(spec)
+    if not path.exists() and path.name == str(spec):
+        alias = OUTPUTS / "checkpoints" / path / "best"
+        if alias.is_dir():
+            path = alias
+    if path.is_dir():
+        summary = read_run_summary(path)
+        label = path.resolve().name if path.is_symlink() else path.name
+        config = summary.get("config", {})
+        algorithm = config.get("algorithm")
+        model_type = ALGORITHMS.get(algorithm.lower(), algorithm.upper()) if algorithm else model_type_for(label)
+        levels = summary.get("levels", [])
+        mastered = max((row["level"] for row in levels if row.get("mastered")), default=0)
+        final_pt = path / "final.pt"
+        final_zip = path / "final.zip"
+        if final_pt.is_file():
+            checkpoint, tag = final_pt, "final"
+        elif final_zip.is_file():
+            checkpoint, tag = final_zip, "final"
+        elif levels:
+            level = mastered or max(row["level"] for row in levels)
+            checkpoint = path / f"level_{level}" / "best.zip"
+            tag = f"level_{level}_best" + ("_mastered" if mastered else "")
+            if not checkpoint.is_file():
+                raise FileNotFoundError(f"Missing checkpoint {checkpoint}. This run may contain summaries only.")
+        else:
+            candidates = sorted((*path.glob("*.pt"), *path.glob("*.zip")))
+            if not candidates:
+                raise FileNotFoundError(f"No checkpoints found in {path}")
+            checkpoint = candidates[-1]
+            tag = checkpoint.stem
+        return {
+            "label": label,
+            "model_type": model_type,
+            "path": checkpoint,
+            "run_status": summary.get("status", "unknown"),
+            "checkpoint_tag": tag,
+            "seed": config.get("seed"),
+            "algorithm": algorithm,
+            "frame_stack": int(summary.get("frame_stack", 1)),
+            "action_mask": bool(summary.get("action_mask", model_type == "MaskablePPO")),
+            "enemy_aware_shoot": bool(summary.get("enemy_aware_shoot", False)),
+            "recurrent": bool(summary.get("recurrent", model_type == "RecurrentPPO")),
+            "highest_mastered_level": mastered,
+        }
+    if path.is_file() and path.suffix in (".zip", ".pt"):
+        if path.name in ("final.zip", "final.pt") and (path.parent / "summary.json").is_file():
+            return {**resolve_checkpoint(path.parent), "path": path}
+        return {
+            "label": path.stem,
+            "model_type": model_type_for(path.name),
+            "path": path,
+            "run_status": "checkpoint",
+            "checkpoint_tag": path.stem,
+        }
+    raise FileNotFoundError(f"Cannot resolve model specification: {spec}")
 
 
 def model_type_for(name):
