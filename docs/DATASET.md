@@ -1,91 +1,91 @@
-# Quy trình sinh map, dataset và tích hợp vào MazeEnv
+# Map Generation, Dataset Pipeline, and MazeEnv Integration
 
-Tài liệu này mô tả pipeline 7 bước: luật game → sinh map → validator/solver → lưu dataset → xem map → dataset `maze_v1` → `MazeEnv`. Mọi lệnh chạy từ thư mục `multi_floor_maze/`.
+This document describes the 7-stage pipeline: game rules → map generation → validator & solver → dataset storage → map viewer → `maze_v1` dataset → `MazeEnv` integration. Run all commands from `multi_floor_maze/`.
 
 ```text
-config/curriculum.py ──► generation/ (BSP, khóa, vật phẩm, enemy)
+config/curriculum.py ──► generation/ (BSP, locks, items, enemies)
                               │
                               ▼
-          validation/maps.py  validate() + analyze()   (kiểm tra tĩnh)
-          solvers/state_space.py  BFS (vị trí, chìa, cửa)
-          solvers/replay.py  phát lại trong MazeEnv     (kiểm tra động)
+          validation/maps.py  validate() + analyze()   (static checks)
+          solvers/state_space.py  BFS (pos, keys, doors)
+          solvers/replay.py  replay inside MazeEnv     (dynamic check)
                               │
                               ▼
-          dataset/builder.py ─► datasets/maze_v1/  (JSON + checksum)
+          dataset/builder.py ─► datasets/maze_v1/  (JSON + checksums)
                               │
              ┌────────────────┼──────────────────┐
              ▼                ▼                  ▼
    demo/map_viewer.py   MazeEnv(dataset=…)   evaluation/evaluator.py
 ```
 
-## 1. Luật game và schema
+## 1. Game Rules and Schema
 
-- [env/rules.py](../multi_floor_maze/mfm/env/rules.py): `RULES_VERSION` và hàm `outcome()` dùng chung cho môi trường và replay. Đổi luật ảnh hưởng tới lời giải đã lưu thì phải tăng `RULES_VERSION`; dataset cũ sẽ bị từ chối khi đọc.
-- [dataset/schema.py](../multi_floor_maze/mfm/dataset/schema.py): `Scenario` là ảnh chụp trạng thái đầu ván, gồm địa hình, vật thể, vị trí và đường tuần tra của enemy, cấu hình level, chỉ số độ khó và một **lời giải chứng minh** (`solution`). Tọa độ luôn là `(x, y, floor)`, mảng được truy cập `[floor][y, x]`.
-- `layout_id` là SHA-256 của địa hình (tường, sàn, cầu thang), bỏ qua vị trí vật thể. Hai scenario cùng địa hình luôn nằm trong cùng một split.
+- [env/rules.py](../multi_floor_maze/mfm/env/rules.py): defines `RULES_VERSION` and the shared `outcome()` helper used by both the environment and solution replay. Any rule change affecting stored solutions must bump `RULES_VERSION`; older datasets are then rejected on load.
+- [dataset/schema.py](../multi_floor_maze/mfm/dataset/schema.py): `Scenario` is a complete snapshot of initial episode state—terrain grids, items, enemy spawn positions and patrol routes, level configuration, difficulty metrics, and a verified **witness solution** (`solution`). Coordinates are always `(x, y, floor)`, and grid arrays are indexed as `[floor][y, x]`.
+- `layout_id` is the SHA-256 digest of static terrain (walls, floors, stairs), ignoring item placements. Scenarios sharing the same `layout_id` are always assigned to the same split.
 
-## 2–3. Sinh map, validator và solver
+## 2–3. Map Generation, Validation, and Solver
 
-| Bước | Module | Kết quả |
+| Stage | Module | Output |
 |---|---|---|
-| Sinh | `generation/generator.py` | Map BSP nhiều tầng theo seed |
-| Enemy | `generation/enemies.py` | Vị trí và đường tuần tra theo seed, có thể lưu |
-| Kiểm tra tĩnh | `validation/maps.py` `validate()` | Số lượng vật thể, cầu thang ghép cặp, liên thông, mọi cửa đều bắt buộc, không vượt `max_steps` |
-| Chỉ số | `validation/maps.py` `analyze()` | Độ dài đường ngắn nhất, ngõ cụt, nhánh, số cửa bắt buộc, số lần đổi tầng, mật độ bẫy… |
-| Solver | `solvers/state_space.py` | BFS trên trạng thái (vị trí, chìa đã nhặt, cửa đã mở) |
-| Kiểm tra động | `solvers/replay.py` | Phát lại trong `MazeEnv` với bẫy và enemy; thử đường né bẫy trước, rồi đường ngắn nhất, có bắn enemy đứng cạnh |
+| Generation | `generation/generator.py` | Multi-floor BSP map from RNG seed |
+| Enemies | `generation/enemies.py` | Seeded enemy placements and serializable patrol routes |
+| Static checks | `validation/maps.py` `validate()` | Item counts, paired stairs, connectivity, mandatory doors, step-budget feasibility |
+| Difficulty metrics | `validation/maps.py` `analyze()` | Shortest path length, dead ends, branching factor, required doors, floor changes, trap density |
+| Solver | `solvers/state_space.py` | Exact BFS over `(position, collected_keys, opened_doors)` |
+| Dynamic verification | `solvers/replay.py` | Replays the route in `MazeEnv` with live traps and enemies; tries trap-avoiding routes first, then shortest routes, shooting adjacent enemies if needed |
 
-Một scenario chỉ được nhận khi **phát lại lời giải trong `MazeEnv` kết thúc bằng chiến thắng**. Vì vậy agent không bao giờ bị đưa vào map không thể thắng.
+A scenario is admitted only when **replaying its witness solution inside `MazeEnv` ends in a win**, guaranteeing every dataset scenario is solvable.
 
-## 4. Lưu và đọc dataset
+## 4. Dataset Storage and Loading
 
 ```text
 datasets/maze_v1/
-├── manifest.json            # phiên bản schema/luật, số lượng, checksum SHA-256 mọi file
-├── generation_config.json   # seed, generator, cấu hình từng level
-├── build_report.json        # số seed đã thử và lý do loại bỏ
-├── statistics.json          # thống kê chỉ số theo level và split
-├── layouts/level_XX.json    # địa hình, mỗi layout một dòng
-├── scenarios/level_XX.json  # vật thể, enemy, chỉ số, lời giải, mỗi scenario một dòng
+├── manifest.json            # schema/rules version, counts, SHA-256 checksums for every file
+├── generation_config.json   # seed, generator metadata, per-level configs
+├── build_report.json        # seeds attempted and rejection reasons
+├── statistics.json          # summary metrics per level and split
+├── layouts/level_XX.json    # static terrain, one layout per line
+├── scenarios/level_XX.json  # items, enemies, metrics, solutions, one scenario per line
 └── splits/{train,validation,test}.json
 ```
 
-- [dataset/storage.py](../multi_floor_maze/mfm/dataset/storage.py) `Dataset`: đọc, kiểm tra checksum, `ids(split, level)`, `load(scenario_id)`.
-- [dataset/splitter.py](../multi_floor_maze/mfm/dataset/splitter.py): chia theo layout, phân tầng theo độ dài đường đi, khoảng 80/10/10 mỗi level.
-- [dataset/sampling.py](../multi_floor_maze/mfm/dataset/sampling.py) `ScenarioSource`: train xáo trộn theo seed, validation/test duyệt theo thứ tự cố định.
+- [dataset/storage.py](../multi_floor_maze/mfm/dataset/storage.py) (`Dataset`): loads scenarios, verifies checksums, and exposes `ids(split, level)` and `load(scenario_id)`.
+- [dataset/splitter.py](../multi_floor_maze/mfm/dataset/splitter.py): groups by `layout_id`, stratifies by path length, and partitions roughly 80/10/10 per level.
+- [dataset/sampling.py](../multi_floor_maze/mfm/dataset/sampling.py) (`ScenarioSource`): seeded shuffling for `train`, deterministic sequential iteration for `validation` and `test`.
 
-## 5. Xem và kiểm tra map
+## 5. Interactive Map Viewer
 
 ```shell
 python -m streamlit run mfm/demo/map_viewer.py
 ```
 
-Chọn dataset, split, level và scenario; xem các tầng cạnh nhau, đường đi của solver, phát lại từng bước lời giải và chạy lại kiểm tra.
+Select dataset, split, level, and scenario; inspect all floors side by side, overlay the solver path, step through the solution replay, and re-run validation checks.
 
-## 6. Dataset `maze_v1`
+## 6. The `maze_v1` Dataset
 
 ```shell
-python -m mfm.dataset.builder --version maze_v1 --levels 1-9 --per-level 100   # ~1 phút
-python -m mfm.dataset.validate --dataset maze_v1                              # kiểm tra lại toàn bộ
+python -m mfm.dataset.builder --version maze_v1 --levels 1-9 --per-level 100   # ~1 min
+python -m mfm.dataset.validate --dataset maze_v1                              # verify integrity
 python -m mfm.dataset.statistics --dataset maze_v1
 ```
 
-- 900 scenario, 100 địa hình khác nhau mỗi level; 720 train, 90 validation, 90 test (10 mỗi level).
-- Build có tính tất định: cùng `--seed` cho ra các file giống hệt nhau (kiểm tra bằng checksum).
-- Dung lượng khoảng 1,2 MB, được commit cùng mã nguồn. Dùng `--force` để ghi đè một phiên bản; nên tạo tên mới (`maze_v2`) khi thay đổi generator hoặc luật.
+- 900 scenarios across 100 distinct layouts per level: 720 train, 90 validation, and 90 test (10 per level).
+- Deterministic build: running with the same `--seed` yields byte-identical files (verified via checksums).
+- ~1.2 MB total, committed with the repository. Use `--force` to overwrite an existing version, or create a new version (`maze_v2`) when changing rules or generation.
 
-## 7. Dùng dataset trong MazeEnv, train và đánh giá
+## 7. Using Datasets in MazeEnv, Training, and Evaluation
 
 ```python
 from mfm.env import MazeEnv
 
-env = MazeEnv(dataset="maze_v1", split="train", level=5)          # lấy mẫu split train
-env = MazeEnv(dataset="maze_v1", scenario_id="L09_S0003")         # cố định một map
-env.reset(options={"scenario_id": "L05_S0010"})                     # chọn map trong split
+env = MazeEnv(dataset="maze_v1", split="train", level=5)     # sample from train split
+env = MazeEnv(dataset="maze_v1", scenario_id="L09_S0003")    # pin a specific scenario
+env.reset(options={"scenario_id": "L05_S0010"})              # select a scenario in split
 ```
 
-- Ở chế độ dataset, cấu hình game lấy từ scenario; chỉ được ghi đè `rewards`. Không thể truyền `map_data` ngoài để vượt qua split.
-- `info` của mỗi bước có `scenario_id`, `split` và `outcome` để truy lại map khi agent thất bại.
-- Train trên dataset (chưa chạy trong đợt này): `python -m mfm.training.ppo --dataset maze_v1`. Mỗi level train trên split train và kiểm tra tiến độ trên split validation.
-- Đánh giá: `evaluation.evaluator.evaluate_scenarios(model, "maze_v1", split="test", level=9)` chạy mỗi scenario test đúng một lần.
-- Không truyền `--dataset` thì mọi thứ giữ nguyên cách cũ: sinh map mới ở mỗi lần reset.
+- In dataset mode, level configuration comes from the scenario; only `rewards` may be overridden. External `map_data` cannot bypass the split boundary.
+- Step `info` includes `scenario_id`, `split`, and `outcome` for reproducing failures.
+- Training on a dataset: `python -m mfm.training.ppo --dataset maze_v1` trains on `train` and evaluates progress on `validation`.
+- Evaluation: `evaluation.evaluator.evaluate_scenarios(model, "maze_v1", split="test", level=9)` evaluates every test scenario exactly once.
+- Omitting `--dataset` preserves procedural mode, generating a fresh map on every reset.
