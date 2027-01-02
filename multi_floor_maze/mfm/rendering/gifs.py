@@ -18,16 +18,24 @@ Usage:
 
   # Ghi đè kích thước map lúc test (vd: map 15x15, 2 tầng)
   python -m mfm.rendering.gifs --exp exp2_a2c --level 9 --width 15 --height 15 --n-floors 2
+
+  # Dùng đúng cấu hình benchmark trên một map test cố định
+  python -m mfm.rendering.gifs --model outputs/checkpoints/m14/best --scenario L09_S0009 --label m14
 """
 
 import argparse
 import copy
+import json
 import logging
+import re
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 from mfm.config.curriculum import CURRICULUM
 from mfm.env import MazeEnv
-from mfm.models.checkpoints import load_model, model_type_for, resolve_model
+from mfm.models.checkpoints import load_model, model_type_for, resolve_checkpoint, resolve_model
 from mfm.paths import DEMOS_DIR, OUTPUTS
 from mfm.rendering.renderer import render_frame
 
@@ -71,6 +79,83 @@ def save_gif(frames, path, duration=GIF_DURATION):
         )
     else:
         frames[0].save(str(path))
+
+
+def save_scenario_demo(args):
+    """Render a fixed dataset episode with the same action selection as the benchmark."""
+    from mfm.evaluation.benchmark import _wrap_eval_env, rollout_episode
+
+    meta = resolve_checkpoint(args.model)
+    checkpoint = meta["path"]
+    model = load_model(meta["model_type"], checkpoint) if checkpoint is not None else None
+    label = args.label or meta["label"].lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", label):
+        raise ValueError("Use lowercase letters, digits, underscores or hyphens in --label")
+    reranker = None
+    frame_stack = meta.get("frame_stack", 1)
+    action_mask = meta.get("action_mask", False)
+    enemy_aware_shoot = meta.get("enemy_aware_shoot", False)
+    if args.risk_head:
+        from mfm.models.action_risk import ActionRiskReranker, load_action_risk_head
+
+        head = load_action_risk_head(args.risk_head)
+        if head.frame_stack != frame_stack:
+            raise ValueError("Checkpoint frame stack does not match the action-risk head")
+        reranker = ActionRiskReranker(head, args.risk_strength)
+    env = _wrap_eval_env(
+        MazeEnv(dataset=args.dataset, split=args.split, scenario_id=args.scenario),
+        frame_stack=frame_stack,
+        action_mask=action_mask,
+        enemy_aware_shoot=enemy_aware_shoot,
+    )
+    frames = []
+
+    def capture_frame(base, total, terminal):
+        steps = base.agent.steps
+        if terminal or steps % args.frame_skip == 0:
+            frame = render_frame(base, steps, total, label.replace("_", " ").upper())
+            frame.thumbnail((760, 570), Image.Resampling.LANCZOS)
+            frames.append(frame)
+
+    try:
+        seed = args.seed if args.seed is not None else 0
+        episode = rollout_episode(
+            model, env, seed=seed, rng=np.random.default_rng(seed),
+            action_mask=action_mask, enemy_aware_shoot=enemy_aware_shoot,
+            recurrent=meta.get("recurrent", False), d4_tta=args.d4_tta,
+            action_reranker=reranker, on_frame=capture_frame,
+        )
+    finally:
+        env.close()
+
+    filename = f"{label}.gif"
+    destination = Path(args.output) if args.output else DEMOS_DIR
+    duration = [args.duration] * (len(frames) - 1) + [max(900, args.duration)]
+    palette = frames[0].quantize(colors=128)
+    frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+    save_gif(frames, destination / filename, duration=duration)
+    return {
+        "label": label,
+        "dataset": args.dataset,
+        "split": args.split,
+        "scenario_id": episode["scenario_id"],
+        "checkpoint": str(checkpoint) if checkpoint is not None else None,
+        "checkpoint_seed": meta.get("seed"),
+        "rollout_seed": seed,
+        "d4_tta": args.d4_tta,
+        **({
+            "risk_head": str(args.risk_head),
+            "risk_strength": args.risk_strength,
+            "risk_gate_steps": episode["risk_gate_steps"],
+            "risk_action_changes": episode["risk_action_changes"],
+        } if args.risk_head else {}),
+        "outcome": episode["outcome"],
+        "steps": episode["steps"],
+        "frame_skip": args.frame_skip,
+        "duration_ms": args.duration,
+        "frames": len(frames),
+        "gif": filename,
+    }
 
 
 DEMO_SEEDS = [42, 142, 242]
@@ -183,7 +268,7 @@ def main():
         "--model",
         type=str,
         default=None,
-        help="Đường dẫn file .zip model (vd: outputs/exp2_a2c/exp2_a2c_final.zip)",
+        help="Checkpoint .zip/.pt. Dùng thư mục run hoặc random với --scenario.",
     )
     ap.add_argument(
         "--level",
@@ -238,9 +323,31 @@ def main():
         metavar="F",
         help="Ghi đè số tầng map khi test. Không đặt = dùng theo level.",
     )
+    ap.add_argument("--scenario", help="Render one fixed dataset scenario using benchmark inference")
+    ap.add_argument("--dataset", default="maze_v1")
+    ap.add_argument("--split", choices=("train", "validation", "test"), default="test")
+    ap.add_argument("--label", help="Filename and HUD label for --scenario")
+    ap.add_argument("--d4-tta", action="store_true", help="Render --scenario using 8-fold D4 inference")
+    ap.add_argument("--risk-head", type=Path, help="Action risk head for a masked --scenario rollout")
+    ap.add_argument("--risk-strength", type=float, default=0.0)
     args = ap.parse_args()
 
     args.frame_skip = max(args.frame_skip, 1)
+    if args.scenario:
+        if args.duration < 1:
+            ap.error("--duration must be positive")
+        if not args.model or args.exp or any(
+            arg is not None for arg in (args.level, args.width, args.height, args.n_floors)
+        ):
+            ap.error("--scenario requires --model and obtains its level and dimensions from the dataset")
+        if args.risk_head and args.d4_tta:
+            ap.error("--risk-head requires 1× inference")
+        if args.risk_strength and not args.risk_head:
+            ap.error("--risk-strength requires --risk-head")
+        print(json.dumps(save_scenario_demo(args), ensure_ascii=False))
+        return
+    if args.d4_tta or args.label or args.risk_head or args.risk_strength:
+        ap.error("--d4-tta, --label and risk options require --scenario")
 
     size_override = {}
     if args.width is not None:

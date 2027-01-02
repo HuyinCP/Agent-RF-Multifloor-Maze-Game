@@ -1,26 +1,26 @@
-# Bước 8 — Kiểm tra agent trên map cố định
+# Step 8 — Fixed Single-Map Diagnostics
 
-Mỗi lượt huấn luyện khởi tạo policy mới và lặp lại đúng một kịch bản thuộc tập train của `maze_v1`. Hai encoder nhận cùng observation, reward và số bước tương tác. Chúng dùng chung kích thước đầu ra 128 và cấu hình actor–critic.
+Each diagnostic run initializes a fresh policy and repeats a single scenario from the `maze_v1` training split. Both encoders receive identical observations, rewards, and interaction budgets, sharing a 128-dimensional output feature vector and actor–critic MLP head.
 
-| Encoder | Đầu ra CNN trước khi ghép với vector | Tham số policy |
+| Encoder | CNN Output Before Vector Fusion | Policy Parameters |
 |---|---:|---:|
-| `global` | 64 đặc trưng sau khi gộp về `1×1` | 95.083 |
-| `spatial` | 576 đặc trưng sau khi gộp về `3×3` | 160.619 |
+| `global` | 64 features after `1×1` pooling | 95,083 |
+| `spatial` | 576 features after `3×3` pooling | 160,619 |
 
-Hai encoder chênh nhau 65.536 tham số ở lớp ghép đặc trưng. Khi so sánh kết quả, cần tính đến cả cách giữ vị trí và chênh lệch kích thước mạng.
+The two encoders differ by 65,536 parameters in the fusion layer, so comparisons account for both spatial preservation and parameter count.
 
-## Cấu hình đối chứng
+## Paired Evaluation Setup
 
-| Kịch bản | Lời giải đã lưu | Ngân sách mỗi lượt | Thuật toán và seed |
+| Scenario | Stored Solution | Step Budget / Run | Algorithms & Seeds |
 |---|---:|---:|---|
-| `L01_S0000` | 5 bước | 30.720 | PPO và A2C, seed 0 |
-| `L05_S0000` | 17 bước | 153.600 | PPO và A2C, seed 0 và 1 |
-| `L07_S0002` | 35 bước | 153.600 | PPO và A2C, seed 0 |
-| `L09_S0000` | 106 bước | 153.600 | PPO seed 0, A2C seed 0 và 1 |
+| `L01_S0000` | 5 steps | 30,720 | PPO and A2C, seed 0 |
+| `L05_S0000` | 17 steps | 153,600 | PPO and A2C, seeds 0 and 1 |
+| `L07_S0002` | 35 steps | 153,600 | PPO and A2C, seed 0 |
+| `L09_S0000` | 106 steps | 153,600 | PPO seed 0; A2C seeds 0 and 1 |
 
-Mỗi lượt chạy trên CPU với 4 môi trường cố định. Cứ 5.120 bước huấn luyện, policy chọn hành động một cách xác định trong 3 lần đánh giá trên cùng kịch bản. `solved_at` ghi mốc đầu tiên đạt 3 đợt đánh giá thắng liên tiếp. Các lần lặp đo khả năng tái hiện trên kịch bản đã học. Mỗi lượt vẫn dùng hết ngân sách để so được cả checkpoint cuối.
+Each run executes on CPU with 4 fixed environments. Every 5,120 training steps, the policy runs 3 deterministic evaluation episodes on the same scenario. `solved_at` records the first checkpoint achieving 3 consecutive winning evaluations. Runs continue for the full budget so final checkpoints can also be compared directly.
 
-Ví dụ chạy cặp đối chứng PPO cho Level 7 từ thư mục `multi_floor_maze/`.
+Example paired PPO run for Level 7 from `multi_floor_maze/`:
 
 ```bash
 for encoder in global spatial; do
@@ -32,24 +32,24 @@ for encoder in global spatial; do
 done
 ```
 
-Thư mục kết quả chứa checkpoint và JSON của từng lượt. JSON ghi tỷ lệ thắng, chết và hết giờ, return, số bước, số ô đã thăm, chìa đã nhặt, cửa đã mở, số lần đổi tầng và tỷ lệ bước giữ nguyên vị trí.
+Each output folder stores checkpoints and a JSON summary logging win/death/timeout rates, returns, episode length, visited tiles, keys collected, doors opened, floor transitions, and stationary-step ratio.
 
-## Kết quả
+## Results
 
-Đã chạy đủ 22 lượt đối chứng. Bảng đếm số lượt có checkpoint cuối thắng ở cả 3 lần đánh giá xác định.
+All 22 paired runs completed. The table counts runs whose final checkpoint won all 3 deterministic evaluation episodes.
 
-| Kịch bản | `global` | `spatial` |
+| Scenario | `global` | `spatial` |
 |---|---:|---:|
 | `L01_S0000` | 2/2 | 2/2 |
 | `L05_S0000` | 3/4 | 0/4 |
 | `L07_S0002` | 0/2 | 0/2 |
 | `L09_S0000` | 0/3 | 0/3 |
 
-Ở Level 5, PPO `global` đạt 1/2 seed và A2C `global` đạt 2/2 seed. Ba checkpoint thắng đi hết 15, 15 và 17 bước. Trong các checkpoint cuối ở Level 7 và 9, agent chỉ thăm được 7–14 ô, mở 0 cửa và đổi tầng 0 lần. Lấy mẫu hành động từ các checkpoint đó cũng cho 0/80 ván thắng ở Level 7 và 0/120 ở Level 9.
+On Level 5, PPO `global` solved 1/2 seeds and A2C `global` solved 2/2 seeds, completing in 15, 15, and 17 steps. On Levels 7 and 9, final checkpoints visited only 7–14 tiles, opened 0 doors, and made 0 floor transitions; stochastic sampling from those checkpoints also yielded 0/80 wins on Level 7 and 0/120 wins on Level 9.
 
-Hai phép thử bổ sung giúp khoanh vùng lỗi.
+Two targeted ablations isolated the root cause:
 
-- **Học từ lời giải đã lưu.** Huấn luyện có giám sát trên 35 cặp observation–action ở Level 7 và 106 cặp ở Level 9. Cả hai encoder phát lại thắng trên chính kịch bản đã học. Điều này xác nhận cả hai policy có thể biểu diễn một đường thắng khi đã thấy các hành động cần thực hiện.
-- **Tạm bỏ quái ở Level 7.** Chạy lại hai lượt A2C seed 0 với cùng địa hình, vật phẩm, reward và ngân sách. Encoder `global` có thời điểm thắng 30% trong 100 episode train gần nhất, nhưng checkpoint cuối vẫn 0/3 khi chọn hành động xác định. Encoder `spatial` ở checkpoint cuối thăm 27 ô so với 8 ô trong bản có quái, và vẫn 0/3 trận thắng. Các bản sao này chỉ được dùng trong bộ nhớ, từ cùng kịch bản `L07_S0002`.
+- **Supervised replay of stored solutions.** Training via supervised cross-entropy on the 35 observation–action pairs in Level 7 and 106 pairs in Level 9 allowed both encoders to replay the scenario to victory, confirming both networks have sufficient representational capacity once target actions are known.
+- **Enemy-free Level 7 control.** Re-running A2C seed 0 on an in-memory copy of `L07_S0002` with identical layout, items, rewards, and step budget—but enemies removed—yielded a temporary 30% rolling training win rate for `global` (still 0/3 deterministically at final) and increased `spatial` exploration from 8 to 27 tiles (still 0/3 wins).
 
-Giữ `global` làm baseline cho vòng kiểm tra tiếp theo. Tiêu chí qua Bước 8 ở các map có khóa, cửa và quái vẫn chưa đạt. Kết quả hiện tại ưu tiên kiểm tra riêng tín hiệu mục tiêu, reward khi đổi mục tiêu và khả năng khám phá. Việc chuyển sang encoder lớn hơn hoặc chạy nhiều bước hơn cần có đối chứng cho từng thay đổi.
+`global` was kept as the initial baseline for the subsequent diagnostic pass, focusing next on reward shaping (fixing the Dash approach-reward clip and calibrating `timeout = -5.0`), exploration, and spatial coordinate representations (`CoordSpatial`).

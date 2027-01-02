@@ -1,60 +1,60 @@
-# Cấu trúc Zeppelin — Các thí nghiệm & Đánh giá
+# Zeppelin Notebook Structure — Baseline Experiments & Evaluation
 
-## Tổng quan
+## Overview
 
-Chạy các lệnh từ `multi_floor_maze/`. File [Zeppelin](../notebooks/RL_Ver2_ZEPLEIN_UI.zpln) nằm trong `notebooks/`. Các đường dẫn `outputs/` bên dưới tính từ `multi_floor_maze/`.
+Run commands from `multi_floor_maze/`. The [Zeppelin notebook](../notebooks/RL_Ver2_ZEPLEIN_UI.zpln) lives under `notebooks/`. All `outputs/` paths below are relative to `multi_floor_maze/`.
 
-- **Train:** Chạy `python -m mfm.training.experiments` (hoặc `--only exp1_ppo` …) → lưu `outputs/exp1_ppo_final.zip` … `outputs/exp5_ppo_ent02_final.zip`.
-- **Eval:** Chạy `python -m mfm.evaluation.experiments` → lưu `outputs/evals/exp1_ppo.json` … `outputs/evals/random.json`.
-- **Zeppelin:** Mỗi thí nghiệm một section; cuối có section so sánh tất cả.
-
----
-
-## 5 thí nghiệm
-
-| ID | Tên | Mô tả |
-|----|-----|-------|
-| exp1_ppo | Thí nghiệm 1: PPO (mặc định) | PPO gamma=0.99, ent_coef=0.01, net 128→64 |
-| exp2_a2c | Thí nghiệm 2: A2C | Cùng curriculum, A2C (nhanh hơn PPO mỗi step) |
-| exp3_ppo_gamma095 | Thí nghiệm 3: PPO gamma=0.95 | Discount ngắn hơn (refining discounted return) |
-| exp4_ppo_smallnet | Thí nghiệm 4: PPO mạng nhỏ | features_dim=64, net [64,32] (improving inner model) |
-| exp5_ppo_ent02 | Thí nghiệm 5: PPO ent_coef=0.02 | Khám phá nhiều hơn (change policy / hyperparams) |
-
-+ **Random:** baseline không train, dùng `outputs/evals/random.json`.
+- **Train:** Run `python -m mfm.training.experiments` (or `--only exp1_ppo` …) → saves `outputs/exp1_ppo_final.zip` … `outputs/exp5_ppo_ent02_final.zip`.
+- **Evaluate:** Run `python -m mfm.evaluation.experiments` → saves `outputs/evals/exp1_ppo.json` … `outputs/evals/random.json`.
+- **Zeppelin layout:** One section per experiment, followed by a final cross-model comparison section.
 
 ---
 
-## Cấu trúc từng section trong Zeppelin
+## Five Baseline Experiments
 
-### Cho từng thí nghiệm (1..5)
+| ID | Name | Description |
+|----|------|-------------|
+| `exp1_ppo` | Experiment 1: PPO (default) | PPO with `gamma=0.99`, `ent_coef=0.01`, MLP `128→64` |
+| `exp2_a2c` | Experiment 2: A2C | Same curriculum with A2C (faster per step than PPO) |
+| `exp3_ppo_gamma095` | Experiment 3: PPO `gamma=0.95` | Shorter discount horizon (refining discounted return) |
+| `exp4_ppo_smallnet` | Experiment 4: PPO Small Net | `features_dim=64`, MLP `[64, 32]` (compact capacity ablation) |
+| `exp5_ppo_ent02` | Experiment 5: PPO `ent_coef=0.02` | Higher entropy bonus for stronger exploration |
 
-1. **Markdown:** Tiêu đề "Thí nghiệm K: …" và mô tả ngắn (mô hình, siêu tham số).
-2. **Code (tùy chọn):** Load model từ `outputs/expK_*.zip` nếu cần chạy demo.
-3. **Code đọc kết quả eval:**
-   - Đọc `outputs/evals/expK_*.json` (hoặc đường dẫn tương đối notebook).
-   - Biến: `results` = list theo level, mỗi phần tử có `mean_reward`, `std_reward`, `success_rate`, `returns`, `terminations`, `regret`, `mean_steps`.
-4. **Biểu đồ bắt buộc (Evaluations/Comparisons):**
-   - **Expected return:** Bar chart theo level (trục ngang: level, trục dọc: mean_reward), có thể thêm error bar = std_reward.
-   - **Return line graph:** Trục ngang = index episode (1..100 mỗi level), trục dọc = return; có thể vẽ 9 đường (mỗi level) hoặc gộp tất cả returns theo level rồi vẽ line theo thứ tự.
-   - **Histogram / distribution:** Histogram của tất cả `returns` (gộp 9 level) hoặc từng level; tiêu đề "Phân phối reward".
-   - **Regret line graph:** Trục ngang = level (hoặc episode index), trục dọc = regret (trong JSON đã có `regret` theo level); hoặc vẽ regret = max_theoretical - return từng episode nếu có.
-   - **No of terminations:** Stacked bar theo level: 3 phần win / timeout / death (từ `terminations` trong mỗi level).
-
-### Section cuối: So sánh tất cả thí nghiệm
-
-1. **Markdown:** "So sánh tất cả mô hình".
-2. **Code:** Load tất cả `outputs/evals/exp1_ppo.json` … `random.json`.
-3. **Bảng tổng hợp:**
-   - Cột: Model (exp1_ppo, exp2_a2c, … random).
-   - Hàng: overall_mean_reward, overall_success_rate; hoặc từng level mean_reward / success_rate.
-4. **Biểu đồ so sánh:**
-   - Bar chart: Win rate theo level, mỗi nhóm = 1 level, mỗi bar = 1 model (exp1, exp2, … random).
-   - Bar chart: Mean reward theo level, tương tự.
-   - Có thể thêm: histogram so sánh distribution reward giữa các model (overlay hoặc cạnh nhau).
++ **Random:** Untrained baseline stored at `outputs/evals/random.json`.
 
 ---
 
-## Định dạng JSON eval (`outputs/evals/<exp_id>.json`)
+## Per-Section Layout in Zeppelin
+
+### For Each Experiment (1..5)
+
+1. **Markdown:** Section heading ("Experiment K: …") and brief summary of model and hyperparameters.
+2. **Optional Code:** Load `outputs/expK_*.zip` to run interactive rollouts.
+3. **Evaluation Loader:**
+   - Load `outputs/evals/expK_*.json` (or relative path from the notebook).
+   - `results`: per-level list containing `mean_reward`, `std_reward`, `success_rate`, `returns`, `terminations`, `regret`, and `mean_steps`.
+4. **Required Charts (Evaluations / Comparisons):**
+   - **Expected return:** Per-level bar chart (`x = level`, `y = mean_reward`), optionally with `std_reward` error bars.
+   - **Return line graph:** Episode index (`1..100` per level) vs return, either 9 curves (one per level) or concatenated sequentially across levels.
+   - **Histogram / distribution:** Distribution of `returns` across all 9 levels (or per level), titled "Reward Distribution".
+   - **Regret line graph:** Per-level `regret` from JSON (or per-episode `max_theoretical - return`).
+   - **Termination counts:** Per-level stacked bar chart of `win` / `timeout` / `death` from `terminations`.
+
+### Final Section: Cross-Model Comparison
+
+1. **Markdown:** "Model Comparison".
+2. **Code:** Load all `outputs/evals/exp1_ppo.json` … `random.json`.
+3. **Summary Table:**
+   - Columns: model (`exp1_ppo`, `exp2_a2c`, …, `random`).
+   - Rows: `overall_mean_reward`, `overall_success_rate`, and per-level `mean_reward` / `success_rate`.
+4. **Comparison Plots:**
+   - Grouped bar chart: win rate by level across all models.
+   - Grouped bar chart: mean reward by level across all models.
+   - Optional overlaid or side-by-side return distribution histograms.
+
+---
+
+## Evaluation JSON Schema (`outputs/evals/<exp_id>.json`)
 
 ```json
 {
@@ -83,22 +83,22 @@ Chạy các lệnh từ `multi_floor_maze/`. File [Zeppelin](../notebooks/RL_Ver
 }
 ```
 
-- **Expected return** = `mean_reward` theo level (bar chart).
-- **Return line graph** = vẽ `returns` (flatten theo level hoặc từng level một đường).
-- **Histogram** = histogram của mảng `returns` (có thể gộp toàn bộ level).
-- **Regret line** = `regret` theo level (hoặc từng episode: max_theoretical - return nếu có).
-- **No of terminations** = stacked bar từ `terminations.win`, `terminations.timeout`, `terminations.death` theo level.
+- **Expected return** = per-level `mean_reward` (bar chart).
+- **Return line graph** = `returns` flattened across levels or plotted per level.
+- **Histogram** = histogram of `returns` across levels.
+- **Regret line** = per-level `regret` (or per-episode `max_theoretical - return`).
+- **Termination counts** = stacked bars from `terminations.win`, `terminations.timeout`, and `terminations.death`.
 
 ---
 
-## Thứ tự đề xuất trong notebook Zeppelin
+## Recommended Zeppelin Notebook Order
 
-1. Phần hiện có (tổng quan, demo, lý thuyết, sinh map, …).
-2. **Thí nghiệm 1: PPO** — mô tả + load eval JSON + 5 loại biểu đồ.
-3. **Thí nghiệm 2: A2C** — tương tự.
-4. **Thí nghiệm 3: PPO gamma=0.95** — tương tự.
-5. **Thí nghiệm 4: PPO mạng nhỏ** — tương tự.
-6. **Thí nghiệm 5: PPO ent_coef=0.02** — tương tự.
-7. **So sánh tất cả** — bảng + bar win rate/reward theo level theo model + (tùy chọn) histogram so sánh.
+1. Existing introduction (overview, demo, theory, map generation, …).
+2. **Experiment 1: PPO** — description + JSON loader + 5 charts.
+3. **Experiment 2: A2C** — same structure.
+4. **Experiment 3: PPO `gamma=0.95`** — same structure.
+5. **Experiment 4: PPO Small Net** — same structure.
+6. **Experiment 5: PPO `ent_coef=0.02`** — same structure.
+7. **All-Model Comparison** — summary table + grouped win-rate / reward bar charts + optional distribution comparison.
 
-Sau khi train xong 5 mô hình và chạy `python -m mfm.evaluation.experiments`, chỉ cần dán/điều chỉnh code đọc JSON và vẽ biểu đồ vào đúng từng section như trên là đủ đánh giá đầy đủ (Expected return, Return line, Histogram, Regret, No of terminations).
+Once all 5 models finish training and `python -m mfm.evaluation.experiments` completes, pasting the JSON reader and plotting cells into each section populates the full evaluation suite.

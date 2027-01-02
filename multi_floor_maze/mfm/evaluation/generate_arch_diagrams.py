@@ -1,1593 +1,862 @@
-"""Generate 7 hand-crafted PPTX / DeepSeekMath-style vector architecture diagrams.
+"""Architecture figures drawn with real observations and activations.
 
-Renders crisp standalone editable SVG documents and 3x retina PNGs via headless
-Google Chrome (--force-device-scale-factor=3) into docs/figures/architectures/.
+The tensors come from :mod:`mfm.evaluation.arch_samples`, which replays the
+README Level 9 map (``L09_S0009``) with the ``best`` checkpoint of each method.
 
-Design grammar closely follows hand-crafted paper figures (DeepSeekMath PPO/GRPO
-& concrete worked-example cards):
-- Pure white airy canvas with generous 35-45% breathing room
-- Academic Serif typography (Liberation Serif / Nimbus Roman) + italic math symbols
-- Compact sculptural rounded boxes (crisp 1.5px charcoal strokes, warm PPTX fills)
-- Borderless soft-gray (#F2F3F5) grouping pills & right-side legend cards (NO nested dashed cages)
-- Graceful smooth cubic Bezier feedback & skip arcs with crisp operator circles
-- Hand-drawn vector Multi-Floor Maze artwork, 3D radial-shaded hypersphere S^{255},
-  51-bin Symlog HL-Gauss histograms, and floating colored header-tab worked-example cards
-- 100% technically faithful to our PyTorch implementations in mfm/models & mfm/training
-
-Usage:
-  python -m mfm.evaluation.generate_arch_diagrams
+Run from multi_floor_maze with ``python -m mfm.evaluation.generate_arch_diagrams``.
+Add ``--refresh`` to replay the checkpoints again.
 """
 
 from __future__ import annotations
 
-import math
-import subprocess
-import tempfile
+import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from matplotlib.colors import to_rgb
 
-DEFAULT_OUT_DIR = Path(__file__).resolve().parents[3] / "docs" / "figures" / "architectures"
+from mfm.evaluation import arch_samples
+from mfm.evaluation.figure_style import (
+    INK,
+    MUTED,
+    PAL,
+    RED,
+    Canvas,
+    cmap,
+    curve_path,
+    grid_image,
+    heat_rgb,
+    overlay,
+    plane_rgb,
+)
 
-# Warm PPTX / DeepSeekMath Palette
-C = {
-    "yellow": "#FFF2CC",     # Trained Models / Policies
-    "blue": "#DAE8FC",       # Frozen / EMA / Encoders / Reference
-    "green": "#E2F0D9",      # Environment / Ground Truth / Archive / Mask
-    "rose": "#F8CECC",       # Critic / Reward / Loss / Bottleneck
-    "lavender": "#EFE5F8",   # Attention / Distillation / Soft Policy
-    "teal": "#D9EFEF",       # Spectral / Online TD / Hypersphere
-    "white": "#FFFFFF",      # Data / Tensors / Ops
-    "pill": "#F2F3F5",       # Borderless grouping & legend backdrop
-    "card": "#F5F6F8",       # Concrete worked-example card fill
-    "stroke": "#3B3B3B",     # Crisp charcoal vector border
-    "divider": "#8A8F98",    # Single dashed comparison divider
-    "ink": "#1A1A1A",        # Primary text
-    "muted": "#555B66",      # Secondary subtle caption
-    "red": "#C0392B",        # Gradient / Warning / Firewall
-    "orange": "#E67E22",     # Highlight / Match / Emphasis
-    "blue_dark": "#24558F",
-    "green_dark": "#2E6B38",
-    "purple_dark": "#5B3A82",
-    "teal_dark": "#1B6B6B",
-    # Floating header tab colors (exact worked-example palette)
-    "tab_blue": "#7AA6E0",
-    "tab_rose": "#E5989B",
-    "tab_green": "#8EC07C",
-    "tab_amber": "#E6B85C",
-    "tab_slate": "#8D99AE",
+OUT_DIR = Path(__file__).resolve().parents[3] / "docs" / "figures" / "architectures"
+
+# Observation channel -> colour used on its tensor slice card.
+CHANNELS = [
+    (0, "#5B6270"),   # wall
+    (15, "#8BCF8B"),  # visited
+    (6, "#E0B400"),   # key
+    (2, "#C65D00"),   # door
+    (10, "#B64342"),  # patrol
+    (11, "#B64342"),  # chaser
+    (12, "#B64342"),  # sniper
+    (3, "#42949E"),   # stairs up
+    (4, "#42949E"),   # stairs down
+    (5, "#9A4D8E"),   # goal
+    (7, "#5FA862"),   # health
+    (9, "#0F4D92"),   # agent
+]
+ACTION_COLORS = ["#3775BA"] * 4 + ["#E9A6A1"] * 4 + ["#B8B8B8"] * 2
+ACTION_LABELS = ["↑", "↓", "←", "→", "fire ↑", "fire ↓", "fire ←", "fire →", "dash", "stay"]
+FRAME_EDGES = ["#9A4D8E", "#C9A227", "#5FA862", "#3775BA"]
+SLICE_BGS = ["#EFF4FA", "#EFF8F0", "#FDF8E6", "#FBEFEE", "#F3EDF6"]
+
+
+def softmax(x):
+    e = np.exp(x - x.max())
+    return e / e.sum()
+
+
+def cards(visual: np.ndarray, crop: np.ndarray, n: int = 5, frames: int = 1) -> tuple[list, list]:
+    """Back cards are real channel planes of the newest frame; front card is the rendered view."""
+    c = visual.shape[0] // frames
+    newest = visual[-c:]
+    chosen = [(ch, col) for ch, col in CHANNELS if newest[ch].any()][:n]
+    imgs = [
+        grid_image(plane_rgb(newest[ch], col, bg=SLICE_BGS[k % len(SLICE_BGS)]), px=12)
+        for k, (ch, col) in enumerate(reversed(chosen))
+    ]
+    edges = [INK] * len(imgs)
+    if frames > 1:
+        older = [
+            grid_image(plane_rgb(visual[f * c], "#8A919E", bg=SLICE_BGS[f % len(SLICE_BGS)]), px=12)
+            for f in range(frames - 1)
+        ]
+        imgs = older + imgs
+        edges = FRAME_EDGES[: frames - 1] + edges
+    return imgs + [crop], edges + [INK]
+
+
+def walls_of(visual, frames=1):
+    return visual[-(visual.shape[0] // frames)]
+
+
+def floor_window(cv, floor, pos, x, y, size, color=RED):
+    """Draw a floor render and mark the agent's 9x9 egocentric window."""
+    cv.image(floor, x, y, size, size)
+    n = floor.shape[0] / 48
+    cell = size / n
+    ax, ay = pos[0], pos[1]
+    wx, wy = x + (ax - 4) * cell, y + (n - (ay + 5)) * cell
+    x0, y0 = max(wx, x), max(wy, y)
+    x1, y1 = min(wx + 9 * cell, x + size), min(wy + 9 * cell, y + size)
+    cv.box(x0, y0, x1 - x0, y1 - y0, fill="none", edge=color, lw=2.0, r=0.02, z=6, dashed=True)
+
+
+def action_legend(cv, x, y, size=9.5):
+    """Compact 3-colour key for the 10-action policy bar charts."""
+    items = [("#3775BA", "move"), ("#E9A6A1", "shoot"), ("#B8B8B8", "dash/stay")]
+    cx = x
+    for col, lab in items:
+        cv.box(cx, y - 0.06, 0.14, 0.12, fill=col, edge=INK, lw=0.7, r=0.02)
+        cv.text(cx + 0.19, y, lab, size=size, color=MUTED, ha="left")
+        cx += 0.19 + len(lab) * 0.072 + 0.18
+
+
+def block_chain(cv, x, y, labels, colors, w=0.38, h=1.02, gap=0.14, size=10.5):
+    """CV-RL style row of upright blocks joined by short arrows; returns the right edge."""
+    for k, (lab, col) in enumerate(zip(labels, colors)):
+        bx = x + k * (w + gap)
+        cv.box(bx, y - h / 2, w, h, color=col, r=0.07, lw=1.2)
+        cv.text(bx + w / 2, y, lab, size=size, rotation=90, zorder=5)
+        if k:
+            cv.arrow([(bx - gap, y), (bx, y)], scale=8, lw=1.0)
+    return x + len(labels) * (w + gap) - gap
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_coordspatial(d):
+    t = 0
+    vis, crop = d["m1/visual"][t], d["m1/crops"][t]
+    cv = Canvas(16.4, 6.2)
+
+    # Real Level 9 floor with red egocentric window.
+    floor_window(cv, d["m14/floors"][0], d["m1/positions"][t], 0.3, 1.3, 3.45)
+    cv.text(2.02, 0.96, "Level 9 floor (egocentric window)", size=11.5, color=MUTED)
+    cv.block_arrow(3.9, 3.02, 0.58, color="gray")
+
+    # Real stacked observation channels + rendered 9x9 front card + vector strip.
+    imgs, edges = cards(vis, crop)
+    sx, sy, ss = 4.65, 2.15, 1.55
+    cv.stack(imgs, sx, sy, ss, dx=0.085, dy=0.068, edges=edges)
+    cv.text(sx + 0.98, sy - 0.3, r"$16\times 9\times 9$", size=13)
+    cv.strip(d["m1/vector"][t], sx, 1.05, 1.95, 0.17, "gray")
+    cv.text(sx + 0.97, 0.77, r"$\mathbf{v}\in\mathbb{R}^{15}$", size=12)
+
+    split_x = 7.05
+    cv.arrow([(sx + ss + 0.45, 3.02), (split_x, 3.02)], head=False)
+    cv.arrow([(split_x, 3.02), (split_x, 4.95), (7.45, 4.95)])
+    cv.arrow([(split_x, 3.02), (split_x, 2.1), (7.45, 2.1)])
+
+    # Global CNN baseline (neutral grey).
+    cv.title(11.3, 5.82, "Global CNN baseline", color="gray", size=13.5)
+    cv.trapezoid(7.5, 4.95, 1.15, 1.05, 0.65, "CNN", color="gray")
+    cv.text(8.07, 4.22, r"$32 \to 64$", size=10.5, color=MUTED)
+    cv.arrow([(8.7, 4.95), (9.15, 4.95)])
+    stem = d["m1/stem"][t]
+    top = np.argsort(stem.reshape(64, -1).max(1))[-4:]
+    gray_maps = [grid_image(heat_rgb(stem[k], "gray"), px=12) for k in top]
+    cv.stack(gray_maps, 9.2, 4.48, 0.82, dx=0.065, dy=0.05)
+    cv.text(9.72, 4.18, r"$64\times9\times9$", size=11)
+    cv.arrow([(10.3, 4.95), (10.72, 4.95)])
+    cv.box(10.75, 4.7, 1.0, 0.5, "AvgPool", color="gray", size=11.5)
+    cv.text(11.25, 4.45, r"$64\times 1\times 1$", size=10.5, color=MUTED)
+    cv.arrow([(11.77, 4.95), (12.22, 4.95)])
+    cv.vector(12.26, 4.42, 0.22, 1.06, [PAL["gray"][0]] * 5 + ["#BDBDBD"] * 2)
+    cv.box(12.16, 3.85, 0.42, 0.3, r"$\mathbf{v}$", color="gray", size=10.5, r=0.05, lw=1.0)
+    cv.arrow([(12.37, 4.15), (12.37, 4.42)], color=MUTED, lw=1.1, scale=8)
+    cv.arrow([(12.52, 4.95), (13.0, 4.95)])
+    cv.mlp(13.12, 4.95, [4, 5, 3], 1.05, 0.92, color="gray")
+    cv.arrow([(14.32, 4.95), (14.8, 4.95)])
+    cv.text(15.25, 4.95, r"$\pi_\theta(a\mid o_t)$", size=13.5)
+
+    # CoordSpatial (blue, method of interest).
+    cv.title(11.3, 3.45, "CoordSpatial", color="blue", size=13.5)
+    gx, gy = np.meshgrid(np.linspace(-1, 1, 9), np.linspace(-1, 1, 9))
+    coord_cards = [grid_image(heat_rgb(g + 1, "teal", vmax=2), px=12) for g in (gy, gx)]
+    cv.stack(coord_cards, 7.5, 1.75, 0.62, dx=0.08, dy=0.06)
+    cv.text(7.85, 1.4, r"$+\,(x, y)$", size=11.5, color=PAL["teal"][2])
+    cv.arrow([(8.28, 2.1), (8.6, 2.1)])
+    cv.trapezoid(8.65, 2.1, 1.15, 1.12, 0.68, "ResNet", color="blue")
+    cv.text(9.22, 1.35, r"$32 \to 64$", size=10.5, color=PAL["blue"][2])
+    cv.arrow([(9.85, 2.1), (10.18, 2.1)])
+
+    fmap = [grid_image(heat_rgb(stem[k], "blue"), px=12) for k in top]
+    cv.stack(fmap, 10.22, 1.54, 0.94, dx=0.075, dy=0.055)
+    cv.text(10.8, 1.24, r"$64\times9\times9$", size=11)
+
+    bx = 11.52
+    cv.arrow([(11.42, 2.1), (bx, 2.1)], head=False)
+    ys = (2.88, 2.1, 1.32)
+    for yy in ys:
+        cv.arrow([(bx, 2.1), (bx, yy), (bx + 0.28, yy)], scale=9)
+
+    sp = d["m1/spatial"][t]
+    cv.stack([grid_image(heat_rgb(sp[k], "blue"), px=14) for k in np.argsort(sp.reshape(16, -1).max(1))[-3:]],
+             bx + 0.34, ys[0] - 0.19, 0.38, dx=0.05, dy=0.04)
+    cv.text(bx + 0.95, ys[0] + 0.08, "spatial", size=10.5, color=PAL["blue"][2], ha="left", weight="bold")
+    cv.text(bx + 0.95, ys[0] - 0.12, r"$16\times3\times3$", size=9.5, color=MUTED, ha="left")
+
+    cv.image(grid_image(heat_rgb(d["m1/center"][t].mean(0), "green"), px=14),
+             bx + 0.34, ys[1] - 0.19, 0.38, 0.38, interpolation="nearest")
+    cv.text(bx + 0.95, ys[1] + 0.08, "centre", size=10.5, color=PAL["green"][2], ha="left", weight="bold")
+    cv.text(bx + 0.95, ys[1] - 0.12, r"$8\times3\times3$", size=9.5, color=MUTED, ha="left")
+
+    cv.strip(d["m1/maxpool"][t][:12], bx + 0.34, ys[2] - 0.07, 0.48, 0.14, "violet")
+    cv.text(bx + 0.95, ys[2] + 0.08, "max", size=10.5, color=PAL["violet"][2], ha="left", weight="bold")
+    cv.text(bx + 0.95, ys[2] - 0.12, r"$64\times1$", size=9.5, color=MUTED, ha="left")
+
+    fx0 = 13.55
+    for yy in ys:
+        cv.arrow([(bx + 1.72, yy), (fx0 - 0.12, yy), (fx0 - 0.12, 2.1), (fx0, 2.1)],
+                 head=yy == ys[1], scale=9)
+    seg = [PAL["blue"][1]] * 4 + [PAL["green"][1]] * 3 + [PAL["violet"][1]] * 2 + [MUTED] * 2
+    cv.vector(fx0, 1.5, 0.22, 1.2, [to_rgb(c) + (0.6,) for c in seg])
+    cv.arrow([(fx0 + 0.26, 2.1), (14.08, 2.1)], scale=9)
+    cv.mlp(14.18, 2.1, [4, 4], 0.42, 0.78, color="blue", r=0.055)
+    cv.arrow([(14.68, 2.1), (14.95, 2.1)], scale=9)
+    cv.bars(d["m1/probs"][t], 15.0, 1.65, 1.15, 0.9, ACTION_COLORS)
+    cv.text(15.57, 1.35, r"$\pi_\theta(a\mid o_t)$", size=12.5)
+    action_legend(cv, 13.85, 0.45)
+
+    # State vector joins CoordSpatial fusion vector cleanly along the bottom.
+    cv.arrow([(sx + 1.95, 1.135), (fx0 + 0.11, 1.135), (fx0 + 0.11, 1.48)], color=MUTED, lw=1.15, scale=9)
+    return "arch01_baseline_vs_coordspatial", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_attention_lstm(d):
+    cv = Canvas(16.4, 9.6)
+
+    # Relational self-attention (Pre-LN Transformer over 81 cells + CLS).
+    t = 21
+    vis, crop = d["m4/visual"][t], d["m4/crops"][t]
+    y0 = 7.15
+    cv.title(0.45, 9.3, "Relational self-attention", color="violet", size=13.5, ha="left")
+    imgs, edges = cards(vis, crop)
+    cv.stack(imgs, 0.45, y0 - 0.65, 1.42, dx=0.075, dy=0.06, edges=edges)
+    cv.text(1.3, y0 - 0.98, r"$16\times9\times9$", size=12)
+    cv.strip(d["m4/vector"][t], 0.45, y0 - 1.45, 1.65, 0.15, "yellow")
+    cv.text(1.28, y0 - 1.72, r"$\mathbf{v}\in\mathbb{R}^{15}$", size=11.5)
+
+    cv.arrow([(2.32, y0 + 0.08), (2.68, y0 + 0.08)])
+    cv.trapezoid(2.72, y0 + 0.08, 0.95, 1.05, 0.68, "Coord\nConv", color="blue", size=10.5)
+    cv.arrow([(3.72, y0 + 0.08), (4.05, y0 + 0.08)])
+
+    # Tokens: 81 cell tokens + yellow CLS token fed by v.
+    tok_x, tok_w, tok_h = 4.1, 0.28, 0.19
+    for k in range(6):
+        yy = y0 + 0.92 - k * (tok_h + 0.065)
+        cv.box(tok_x, yy, tok_w, tok_h, color="violet", r=0.03, lw=1.0)
+    cv.text(tok_x + tok_w / 2, y0 - 0.72, r"$\vdots$", size=13)
+    cls_y = y0 - 1.12
+    cv.box(tok_x, cls_y, tok_w, tok_h, color="yellow", r=0.03, lw=1.0)
+    cv.text(tok_x + tok_w / 2, y0 + 1.32, r"$82\times64$", size=11)
+    cv.text(tok_x + tok_w + 0.08, cls_y + tok_h / 2, "CLS", size=10.5, ha="left", color=PAL["yellow"][2], weight="bold")
+    cv.arrow([(2.1, y0 - 1.375), (tok_x + tok_w / 2, y0 - 1.375), (tok_x + tok_w / 2, cls_y)],
+             color=PAL["yellow"][2], lw=1.15, scale=8)
+
+    # Pre-LN transformer block (x2, CV-RL vertical wiring with zero dangling lines).
+    cx0, cw = 5.15, 2.4
+    cv.container(cx0, y0 - 1.82, cw, 3.65, color="violet", title=r"$\times 2$")
+    bx, bw = cx0 + 0.42, 1.56
+    mid = bx + bw / 2
+    rows = [
+        ("LayerNorm", "blue", y0 - 1.42),
+        ("Multi-head attention", "violet", y0 - 0.8),
+        ("LayerNorm", "blue", y0 + 0.12),
+        ("FFN", "yellow", y0 + 0.74),
+    ]
+    for lab, col, yy in rows:
+        cv.box(bx, yy, bw, 0.38, lab, color=col, size=10.2, r=0.07)
+    cv.op(mid, y0 - 0.16)
+    cv.op(mid, y0 + 1.42)
+    # Input enters bottom of LayerNorm and splits to first residual skip.
+    in_y = y0 - 1.62
+    cv.arrow([(tok_x + tok_w + 0.08, y0 + 0.08), (4.85, y0 + 0.08), (4.85, in_y), (mid, in_y), (mid, y0 - 1.42)],
+             scale=8, lw=1.1)
+    cv.arrow([(bx - 0.18, in_y), (bx - 0.18, y0 - 0.16), (mid - 0.11, y0 - 0.16)], scale=8, lw=1.05)
+    for ya, yb in ((y0 - 1.04, y0 - 0.8), (y0 - 0.42, y0 - 0.27), (y0 - 0.05, y0 + 0.12),
+                   (y0 + 0.5, y0 + 0.74), (y0 + 1.12, y0 + 1.31)):
+        cv.arrow([(mid, ya), (mid, yb)], scale=8, lw=1.05)
+    # Second residual skip on right side of block.
+    cv.arrow([(mid, y0 + 0.02), (bx + bw + 0.18, y0 + 0.02), (bx + bw + 0.18, y0 + 1.42),
+              (mid + 0.11, y0 + 1.42)], scale=8, lw=1.05)
+    # Output exits top op cleanly out the right side to attention heads.
+    cv.arrow([(mid, y0 + 1.53), (mid, y0 + 1.68), (cx0 + cw + 0.22, y0 + 1.68),
+              (cx0 + cw + 0.22, y0), (8.12, y0)], scale=10, lw=1.2)
+
+    # Real CLS -> spatial cell attention maps (last layer, 4 heads).
+    att = d["m4/attention"][t, -1]
+    hx, hy, hs = 8.2, y0 - 1.42, 1.2
+    for h in range(4):
+        cx = hx + (h % 2) * (hs + 0.16)
+        cy = hy + (1 - h // 2) * (hs + 0.3)
+        cv.image(overlay(crop, att[h], "violet", strength=0.88, gamma=0.72), cx, cy, hs, hs, interpolation="nearest")
+        cv.text(cx + hs / 2, cy + hs + 0.13, f"head {h + 1}", size=10.5, color=MUTED)
+    cv.text(hx + hs + 0.08, hy - 0.38,
+            r"$\mathrm{softmax}\!\left(\frac{QK^{\top}}{\sqrt{d_k}}\right)V$", size=14.5, color=PAL["violet"][2])
+
+    cv.arrow([(hx + 2 * hs + 0.26, y0), (11.15, y0)])
+    cv.box(11.2, y0 - 0.56, 1.38, 1.12, "CLS · max\nmean · centre", color="violet", size=10.5)
+    cv.arrow([(12.63, y0), (12.98, y0)])
+    cv.mlp(13.08, y0, [4, 4], 0.55, 0.82, color="violet")
+    cv.arrow([(13.72, y0), (14.05, y0)])
+    cv.bars(d["m4/probs"][t], 14.1, y0 - 0.45, 1.45, 0.9, ACTION_COLORS)
+    cv.text(14.82, y0 - 0.78, r"$\pi_\theta(a\mid o_t)$", size=13)
+
+    # Recurrent PPO (shared CoordSpatial encoder + separate Actor & Critic LSTMs).
+    cv.title(0.45, 4.62, "Recurrent PPO · Actor & Critic LSTM", color="blue", size=13.5, ha="left")
+    mem = d["m8/memory"]
+    crops = d["m8/crops"]
+    steps = [12, 15, 18, 21]
+    xs = [0.65 + k * 2.0 for k in range(4)]
+    y_img, y_enc, y_act, y_cri = 3.12, 2.38, 1.42, 0.52
+    for k, (s, x) in enumerate(zip(steps, xs)):
+        cv.image(crops[s], x, y_img, 1.05, 1.05)
+        cv.text(x + 0.525, y_img + 1.2, rf"$o_{{t{s - steps[-1]:+d}}}$" if s != steps[-1] else r"$o_t$", size=12.5)
+        cv.arrow([(x + 0.525, y_img), (x + 0.525, y_enc + 0.18)], lw=1.1, scale=8)
+        cv.arrow([(x + 0.525, y_enc - 0.18), (x + 0.525, y_act + 0.25)], lw=1.1, scale=8)
+        # Branch to critic LSTM cleanly on the left side of the actor cell.
+        cv.arrow([(x + 0.525, y_enc - 0.18), (x - 0.04, y_enc - 0.34), (x - 0.04, y_cri), (x + 0.06, y_cri)],
+                 lw=0.95, color=PAL["green"][2], scale=7)
+        cv.box(x + 0.06, y_act - 0.25, 0.93, 0.5, "Actor\nLSTM", color="yellow", size=9.8, r=0.07)
+        cv.box(x + 0.06, y_cri - 0.25, 0.93, 0.5, "Critic\nLSTM", color="green", size=9.8, r=0.07)
+        if k:
+            cv.arrow([(xs[k - 1] + 0.99, y_act), (x + 0.06, y_act)], color=PAL["yellow"][2], lw=1.2, scale=8)
+            cv.text((xs[k - 1] + 0.99 + x + 0.06) / 2, y_act + 0.18, r"$(h,c)$", size=10, color=PAL["yellow"][2])
+            cv.arrow([(xs[k - 1] + 0.99, y_cri), (x + 0.06, y_cri)], color=PAL["green"][2], lw=1.2, scale=8)
+    cv.box(0.65, y_enc - 0.18, xs[-1] + 1.05 - 0.65, 0.36, "shared CoordSpatial encoder", color="blue", size=11)
+    cv.arrow([(xs[-1] + 0.99, y_act), (xs[-1] + 1.5, y_act)], lw=1.2)
+    cv.text(xs[-1] + 1.82, y_act, r"$\pi_\theta$", size=15.5)
+    cv.arrow([(xs[-1] + 0.99, y_cri), (xs[-1] + 1.5, y_cri)], lw=1.2)
+    cv.text(xs[-1] + 1.82, y_cri, r"$V_\phi$", size=15.5)
+
+    # Real 128-unit actor LSTM memory heatmap across the Level 9 episode.
+    ax = cv.axes(9.75, 0.72, 5.45, 3.15, size=10.5)
+    order = np.argsort(np.argmax(np.abs(mem), axis=0))
+    im = ax.imshow(mem[:, order].T, aspect="auto", cmap="RdBu_r", vmin=-1, vmax=1, interpolation="nearest")
+    slice_labels = [r"$t{-}9$", r"$t{-}6$", r"$t{-}3$", r"$t$"]
+    for s, sl in zip(steps, slice_labels):
+        ax.axvline(s, color=INK, lw=1.0, ls=(0, (3, 2)))
+        ax.text(s, -5, sl, ha="center", va="bottom", fontsize=9.5, color=INK)
+    ax.set_xlabel("step $t$", fontsize=11.5)
+    ax.set_ylabel(r"$h_t$ unit (sorted by peak)", fontsize=11)
+    ax.set_xticks([0, 5, 10, 15, 20])
+    ax.set_yticks([0, 64, 127])
+    ax.text(0.5, 1.13, "actor hidden state over Level 9 episode", transform=ax.transAxes,
+            ha="center", va="bottom", fontsize=11.5, weight="bold", color=PAL["violet"][2])
+    ax.text(len(mem) - 1, -17, "× death", color=RED, ha="right", va="bottom", fontsize=9.5, weight="bold")
+    cax = cv.fig.add_axes([15.35 / cv.w, 0.72 / cv.h, 0.18 / cv.w, 3.15 / cv.h])
+    cb = cv.fig.colorbar(im, cax=cax, ticks=[-1, 0, 1])
+    cb.ax.tick_params(labelsize=9.5)
+    cb.outline.set_linewidth(1.0)
+    return "arch02_relational_mhsa_and_lstm", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_simba(d):
+    cv = Canvas(16.4, 6.7)
+
+    # SimBa (exact SimBaCoordExtractor: x2 residual blocks + final LayerNorm outside).
+    cx = 1.95
+    cv.title(cx, 6.32, "SimBa", color="yellow", size=13.5)
+    cv.text(cx, 0.35, r"$z=\mathrm{CoordSpatial}(o_t)\in\mathbb{R}^{256}$", size=11)
+    cv.container(0.45, 1.05, 3.0, 3.7, color="yellow", title=r"$\times 2$")
+    cv.box(cx - 0.92, 1.4, 1.84, 0.42, "LayerNorm", color="blue", size=10.5)
+    cv.box(cx - 0.92, 2.2, 1.84, 0.42, "Linear + ReLU", color="yellow", size=10.5)
+    cv.box(cx - 0.92, 3.0, 1.84, 0.42, "Linear", color="yellow", size=10.5)
+    cv.op(cx, 4.1)
+    # Final LayerNorm + readout outside x2 loop.
+    cv.box(cx - 0.92, 5.15, 1.84, 0.42, "LayerNorm · out", color="blue", size=10.5)
+    cv.arrow([(cx, 0.62), (cx, 1.4)], scale=8, lw=1.1)
+    cv.arrow([(cx, 1.18), (cx - 1.22, 1.18), (cx - 1.22, 4.1), (cx - 0.11, 4.1)], scale=8, lw=1.1)
+    for ya, yb in ((1.82, 2.2), (2.62, 3.0), (3.42, 3.99), (4.21, 5.15), (5.57, 5.95)):
+        cv.arrow([(cx, ya), (cx, yb)], scale=8, lw=1.1)
+    cv.text(cx + 0.25, 5.8, r"$\mathbb{R}^{128}$", size=11, ha="left", color=MUTED)
+
+    # b · SimBaV2 (exact SimBaV2CoordExtractor: embed outside, x3 hyperspherical LERP blocks, out proj outside).
+    cx = 6.15
+    cv.title(cx, 6.32, "SimBaV2", color="green", size=13.5)
+    cv.text(cx, 0.28, r"$z=\mathrm{CoordSpatial}(o_t)\in\mathbb{R}^{256}$", size=11)
+    cv.box(cx - 1.0, 0.72, 2.0, 0.4, r"$h_0=\ell_2(W_e z)\in\mathbb{S}^{255}$", color="green", size=10.5)
+    cv.container(4.5, 1.42, 3.35, 3.55, color="green", title=r"$\times 3$")
+    cv.text(7.72, 4.77, r"$W_{i,:}\!\leftarrow\!\hat W_{i,:}$", size=9.8, ha="right", color=PAL["green"][2])
+    cv.box(cx - 0.92, 1.78, 1.84, 0.4, "Scaled Linear + ReLU", color="green", size=9.8)
+    cv.box(cx - 0.92, 2.52, 1.84, 0.4, r"Linear + $\ell_2$ norm", color="green", size=10.2)
+    cv.op(cx, 3.45)
+    cv.text(cx + 0.2, 3.45, r"$(1-\alpha)h+\alpha\tilde h$", size=10.2, ha="left", color=PAL["green"][2])
+    cv.box(cx - 0.92, 4.02, 1.84, 0.4, r"$\ell_2$ norm ($\mathbb{S}^{255}$)", color="green", size=10.2)
+    cv.box(cx - 1.0, 5.25, 2.0, 0.4, r"$\ell_2(W_o h)\cdot s_o$", color="teal", size=10.5)
+    cv.arrow([(cx, 0.52), (cx, 0.72)], scale=8, lw=1.1)
+    cv.arrow([(cx, 1.12), (cx, 1.78)], scale=8, lw=1.1)
+    cv.arrow([(cx, 1.56), (cx - 1.32, 1.56), (cx - 1.32, 3.45), (cx - 0.11, 3.45)], scale=8, lw=1.1)
+    for ya, yb in ((2.18, 2.52), (2.92, 3.34), (3.56, 4.02), (4.42, 5.25), (5.65, 6.0)):
+        cv.arrow([(cx, ya), (cx, yb)], scale=8, lw=1.1)
+    cv.text(cx + 0.25, 5.86, r"$\mathbb{R}^{128}$", size=11, ha="left", color=MUTED)
+
+    # c · Real feature L2 norms across blocks on Level 9 (no M5/M15 tags).
+    ax = cv.axes(9.2, 1.05, 3.0, 4.75, size=11)
+    n5, n15 = d["m5/norms"], d["m15/norms"]
+    ax.axhline(1.0, color=PAL["green"][1], lw=1.2, ls=(0, (4, 3)), alpha=0.65, zorder=1)
+    for norms, col, lab in ((n5, PAL["yellow"][1], "SimBa"), (n15, PAL["green"][1], "SimBaV2")):
+        xs = np.arange(norms.shape[1])
+        ax.errorbar(xs, norms.mean(0), yerr=norms.std(0), color=col, lw=2.5, marker="o", ms=7.5,
+                    markeredgecolor=INK, markeredgewidth=0.9, capsize=4, label=lab, zorder=3)
+    ax.text(2.95, 1.85, r"$\Vert h\Vert_2 = 1$", fontsize=10, color=PAL["green"][2], ha="right")
+    ax.set_xticks(range(4), ["input", "1", "2", "3"])
+    ax.set_xlabel("residual block", fontsize=12)
+    ax.set_ylabel(r"$\Vert h\Vert_2$ on Level 9", fontsize=12)
+    ax.set_ylim(-0.5, 29.5)
+    ax.legend(frameon=False, fontsize=11.5, loc="upper left")
+
+    # d · Real SimBaV2 trajectory on the unit hypersphere S^255 (geodesic arcs).
+    lat = d["m15/latent"]
+    z = lat - lat.mean(0)
+    _, _, vt = np.linalg.svd(z, full_matrices=False)
+    p = lat @ vt[:3].T
+    p /= np.linalg.norm(p, axis=1, keepdims=True)
+    cx, cy, r = 14.35, 3.65, 1.8
+    cv.sphere(cx, cy, r, color="green")
+    colors = cmap("blue")(np.linspace(0.28, 1.0, len(p)))
+    for i in range(len(p) - 1):
+        # Great-circle interpolation on S^2 between consecutive episode states.
+        s = np.linspace(0, 1, 14)[:, None]
+        arc = (1 - s) * p[i] + s * p[i + 1]
+        arc /= np.linalg.norm(arc, axis=1, keepdims=True)
+        front_seg = arc[:, 2].mean() >= 0
+        cv.ax.plot(cx + r * arc[:, 0], cy + r * arc[:, 1], color=colors[i],
+                   lw=1.35 if front_seg else 0.8, alpha=0.85 if front_seg else 0.35,
+                   ls="-" if front_seg else (0, (2, 2)), zorder=4 if front_seg else 2.5)
+    front = p[:, 2] >= 0
+    cv.ax.scatter(cx + r * p[~front, 0], cy + r * p[~front, 1], c=colors[~front], s=18,
+                  alpha=0.45, edgecolors=INK, linewidths=0.4, zorder=3)
+    cv.ax.scatter(cx + r * p[front, 0], cy + r * p[front, 1], c=colors[front], s=38,
+                  edgecolors=INK, linewidths=0.65, zorder=5)
+    cv.ax.scatter([cx + r * p[0, 0]], [cy + r * p[0, 1]], s=62, c="white",
+                  edgecolors=PAL["blue"][2], linewidths=1.8, zorder=6)
+    cv.ax.scatter([cx + r * p[-1, 0]], [cy + r * p[-1, 1]], marker="*", s=240, c=PAL["yellow"][1],
+                  edgecolors=INK, linewidths=0.9, zorder=7)
+    cv.text(cx, 1.48, r"$h_t\in\mathbb{S}^{255}$, Level 9 episode", size=11.5, color=PAL["green"][2])
+    # Compact step-gradient legend strip below sphere.
+    cv.strip(np.linspace(0, 1, 33), cx - 1.05, 0.92, 2.1, 0.14, "blue")
+    cv.text(cx - 1.05, 0.7, r"$t=0$ (start)", size=9.8, ha="left", color=MUTED)
+    cv.text(cx + 0.88, 0.7, r"$t=32$ (win)", size=9.8, ha="right", color=MUTED)
+    cv.ax.scatter([cx + 1.0], [0.7], marker="*", s=75, c=PAL["yellow"][1],
+                  edgecolors=INK, linewidths=0.65, zorder=6)
+    return "arch03_simba_vs_simbav2", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_drc(d):
+    cv = Canvas(16.4, 9.1)
+
+    # DRC iterative convolutional planning (real Level 9 step t=17: agent by Enemy, Door, Trap).
+    cv.title(0.4, 8.82, "Iterative convolutional planning (T = 5 ticks)", color="green", size=13.5, ha="left")
+    t = 17
+    vis, crop = d["m14/visual"][t], d["m14/crops"][t]
+    y = 6.55
+    imgs, edges = cards(vis, crop, n=3, frames=4)
+    cv.stack(imgs, 0.4, y - 0.78, 1.4, dx=0.065, dy=0.052, edges=edges)
+    cv.text(1.25, y - 1.1, r"$64\times9\times9$", size=12)
+    cv.strip(d["m14/vector"][t][:20], 0.4, y - 1.82, 1.65, 0.14, "gray")
+    cv.text(1.22, y - 2.08, r"$\mathbf{v}\in\mathbb{R}^{60}$", size=11)
+
+    cv.arrow([(2.28, y), (2.56, y)])
+    cv.trapezoid(2.6, y, 0.85, 1.0, 0.68, "Coord\nConv", color="blue", size=10.2)
+    ticks = d["m14/ticks"][t]
+    vmax = float(ticks.max())
+    tx, ts, gap = 3.85, 1.06, 0.52
+    cv.arrow([(3.5, y), (tx, y)])
+    for k in range(6):
+        x = tx + k * (ts + gap)
+        # Consistent shared scale with gentle gamma=0.58 shows BOTH focusing and amplitude growth.
+        cv.image(overlay(crop, ticks[k], "blue", strength=0.86, vmax=vmax, gamma=0.58),
+                 x, y - ts / 2, ts, ts, interpolation="nearest")
+        cv.text(x + ts / 2, y - ts / 2 - 0.22, rf"$s_{k}$", size=13.5)
+        cv.text(x + ts / 2, y - ts / 2 - 0.46, f"max {ticks[k].max():.1f}", size=9.2, color=MUTED)
+        if k < 5:
+            cv.circle(x + ts + gap / 2, y, 0.18, r"$F_\theta$", color="green", size=10.5)
+            cv.arrow([(x + ts, y), (x + ts + gap / 2 - 0.18, y)], scale=8, lw=1.05)
+            cv.arrow([(x + ts + gap / 2 + 0.18, y), (x + ts + gap, y)], scale=8, lw=1.05)
+
+    top = y + ts / 2 + 0.45
+    cv.arrow([(3.02, y + 0.48), (3.02, top), (tx + 4 * (ts + gap) + ts + gap / 2, top)], head=False,
+             color=PAL["green"][2], dashed=True, lw=1.2)
+    for k in range(5):
+        xc = tx + k * (ts + gap) + ts + gap / 2
+        cv.arrow([(xc, top), (xc, y + 0.18)], color=PAL["green"][2], dashed=True, lw=1.2, scale=9)
+    cv.text(3.15, top + 0.2, r"input injection $x_0$ (shared cell $F_\theta$)", size=11, color=PAL["green"][2], ha="left")
+    cv.text(tx + 2.8 * (ts + gap), y - 1.32,
+            r"$s_{i+1}=s_i+\sigma\!\left(G_\theta[s_i,x_0]\right)\odot C_\theta[s_i,x_0]$",
+            size=14.5, color=PAL["green"][2])
+
+    endx = tx + 6 * (ts + gap) - gap
+    cv.arrow([(endx, y), (endx + 0.28, y)], scale=9)
+    cv.box(endx + 0.32, y - 0.38, 1.02, 0.76, "Readout\n+ MLP", color="blue", size=10)
+    # Vector joins Readout cleanly below the planning formula.
+    cv.arrow([(2.05, y - 1.75), (endx + 0.83, y - 1.75), (endx + 0.83, y - 0.38)],
+             color=MUTED, lw=1.05, scale=8)
+    cv.arrow([(endx + 1.34, y), (endx + 1.62, y)], scale=9)
+    probs = softmax(d["m14/policy_logits"][t])
+    cv.bars(probs, endx + 1.66, y - 0.42, 1.25, 0.86, ACTION_COLORS)
+    cv.text(endx + 2.28, y - 0.74, r"$\pi_\theta(a\mid o_t)$", size=12.5)
+
+    # Recurrent DRC-GRU across steps (faithful vertical DRC -> GRU wiring + floor-separated PCA).
+    cv.title(0.4, 4.28, "Recurrent DRC-GRU across steps", color="yellow", size=13.5, ha="left")
+    mem = d["m17/memory"]
+    crops = d["m17/crops"]
+    floors = d["m17/positions"][:, 2]
+    seq_t = [10, 11, 12]
+    xs = [0.75 + k * 2.1 for k in range(3)]
+    y_obs, y_drc, y_gru = 2.75, 1.98, 1.02
+    for k, (st, x) in enumerate(zip(seq_t, xs)):
+        im_cards, ed = cards(d["m17/visual"][st], crops[st], n=2, frames=2)
+        cv.stack(im_cards, x, y_obs, 0.96, dx=0.055, dy=0.045, edges=ed, lw=0.8)
+        cv.text(x + 0.56, y_obs + 1.24, rf"$o_{{t{k - 2:+d}}}$" if k < 2 else r"$o_t$", size=12)
+        cv.arrow([(x + 0.48, y_obs), (x + 0.48, y_drc + 0.22)], lw=1.1, scale=8)
+        cv.arrow([(x + 0.48, y_drc - 0.22), (x + 0.48, y_gru + 0.3)], lw=1.1, scale=8)
+        cv.text(x + 0.68, (y_drc - 0.22 + y_gru + 0.3) / 2,
+                rf"$z_{{t{k - 2:+d}}}$" if k < 2 else r"$z_t$", size=11, ha="left", color=PAL["blue"][2])
+        cv.box(x + 0.03, y_gru - 0.3, 0.9, 0.6, "GRU", color="yellow", size=12)
+        if k:
+            cv.arrow([(xs[k - 1] + 0.93, y_gru), (x + 0.03, y_gru)], color=PAL["yellow"][2], lw=1.25, scale=9)
+            cv.text((xs[k - 1] + 0.93 + x + 0.03) / 2, y_gru + 0.19, r"$h$", size=11.5, color=PAL["yellow"][2])
+    cv.box(0.75, y_drc - 0.22, xs[-1] + 0.96 - 0.75, 0.44, "shared DRC encoder (32×9×9)", color="blue", size=11)
+    cv.arrow([(xs[-1] + 0.93, y_gru), (xs[-1] + 1.5, y_gru)], lw=1.2)
+    cv.text(xs[-1] + 1.85, y_gru + 0.18, r"$\pi_\theta$", size=15)
+    cv.text(xs[-1] + 1.85, y_gru - 0.22, r"$p_\phi$", size=15)
+    cv.text(3.35, 0.35, r"separate Actor & Critic GRU · $h \leftarrow (1-d)\,h$ · BPTT 32 steps",
+            size=10.8, color=MUTED)
+
+    # Real GRU hidden state PCA coloured by floor (shows latent separation of F2, F1, F0).
+    z = mem - mem.mean(0)
+    _, _, vt = np.linalg.svd(z, full_matrices=False)
+    p = z @ vt[:2].T
+    ax = cv.axes(8.75, 0.58, 3.65, 3.15, size=10.5)
+    ax.plot(p[:, 0], p[:, 1], color="#B0B0B0", lw=1.2, zorder=1)
+    floor_style = [(2, PAL["blue"][1], "Floor 2"), (1, PAL["green"][1], "Floor 1"), (0, PAL["pink"][1], "Floor 0")]
+    for fl_id, col, lab in floor_style:
+        m = floors == fl_id
+        ax.scatter(p[m, 0], p[m, 1], c=col, s=36, edgecolors=INK, linewidths=0.6, label=lab, zorder=3)
+    picks = [0, 12, 23, len(p) - 1]
+    pick_colors = ["blue", "green", "pink", "pink"]
+    offsets = [(0.55, -0.55), (-0.75, 0.45), (0.6, 0.5), (0.65, -0.45)]
+    for k, (s, bcol, (dx, dy)) in enumerate(zip(picks, pick_colors, offsets)):
+        ax.annotate(
+            str(k + 1), xy=(p[s, 0], p[s, 1]), xytext=(p[s, 0] + dx, p[s, 1] + dy),
+            fontsize=9.5, weight="bold", color=INK, ha="center", va="center",
+            bbox=dict(boxstyle="circle,pad=0.22", facecolor="white", edgecolor=PAL[bcol][1], lw=1.4),
+            arrowprops=dict(arrowstyle="-", color=PAL[bcol][1], lw=1.0), zorder=6,
+        )
+    ax.legend(frameon=False, fontsize=9.5, loc="lower left", handletextpad=0.3)
+    ax.set_xlabel("PC 1 of $h_t$", fontsize=11.5)
+    ax.set_ylabel("PC 2", fontsize=11.5)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title("GRU memory separates the 3 floors", fontsize=11, weight="bold", color=PAL["yellow"][2])
+
+    for k, (s, bcol) in enumerate(zip(picks, pick_colors)):
+        x = 12.95 + (k % 2) * 1.62
+        yy = 2.22 - (k // 2) * 1.65
+        cv.image(crops[s], x, yy, 1.42, 1.42)
+        cv.badge(x + 0.2, yy + 1.22, str(k + 1), color=bcol, r=0.14, size=10)
+    return "arch04_drc_planning_and_gru", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_spo(d):
+    cv = Canvas(16.4, 10.2)
+    t = 17
+
+    # Left: Agent container (CV-RL style pink-tinted rounded frame).
+    cv.box(0.25, 0.3, 6.75, 9.6, fill="#F9E5E3", edge=RED, lw=1.8, r=0.32, z=0)
+    cv.text(0.58, 9.62, "Agent", size=14, weight="bold", ha="left")
+    cv.container(0.52, 6.95, 6.2, 2.42, color="gray", title=None)
+    cv.text(1.55, 9.17, r"Actor $\pi_\theta$ (DRC, $T=5$)", size=12.5, weight="bold", ha="left", color=INK, zorder=2)
+    cv.container(0.52, 3.85, 6.2, 2.42, color="gray", title=None)
+    cv.text(1.55, 6.07, r"Critic $p_\phi(z\mid o_t)$ (DRC, $T=5$)", size=12.5, weight="bold", ha="left", color=INK, zorder=2)
+
+    def network(y, color):
+        cv.box(0.75, y - 0.28, 0.65, 0.56, r"$o_t$", color="gray", fill="white", size=13.5)
+        end = block_chain(cv, 1.62, y, ["Conv", "t1", "t2", "t3", "t4", "t5", "MLP"],
+                          ["blue", "green", "green", "green", "green", "green", color],
+                          w=0.34, h=1.02, gap=0.11, size=9.8)
+        cv.arrow([(1.4, y), (1.62, y)], scale=8, lw=1.05)
+        cv.block_arrow(end + 0.06, y, 0.48, height=0.3, color=color)
+        return end + 0.6
+
+    # Actor output: real masked action distribution.
+    x_out = network(8.0, "yellow")
+    probs = softmax(d["m14/policy_logits"][t])
+    cv.bars(probs, x_out, 7.58, 1.22, 0.82, ACTION_COLORS)
+    cv.text(x_out + 0.61, 7.3, "Mask + Unimix", size=9.8, color=MUTED)
+
+    # Critic output: real 51-bin HL-Gauss symlog return distribution.
+    x_out = network(4.92, "green")
+    vp = d["m14/value_probs"][t]
+    keep = vp > 1e-3
+    lo, hi = max(0, int(np.argmax(keep)) - 2), min(len(vp), len(vp) - int(np.argmax(keep[::-1])) + 2)
+    cv.bars(vp[lo:hi], x_out, 4.5, 1.22, 0.82, [PAL["green"][1]] * (hi - lo), lw=0.45)
+    cv.text(x_out + 0.61, 4.22, "51 symlog bins", size=9.8, color=MUTED)
+
+    # Bottom-left: DRC tick block definition (CV-RL zoom-in).
+    cv.container(0.52, 0.55, 6.2, 2.98, color="gray", title="DRC tick block (shared across t1–t5)", title_color=INK)
+    cx = 2.05
+    cv.text(cx, 0.82, r"$[s_i,\,x_0]$", size=12.5)
+    rows = [("3×3 conv (96→48)", "violet", 1.32), ("GroupNorm · ReLU", "teal", 1.92), ("3×3 conv (48→48)", "violet", 2.52)]
+    prev = 1.0
+    for lab, col, yy in rows:
+        cv.box(cx - 0.95, yy - 0.19, 1.9, 0.38, lab, color=col, size=10)
+        cv.arrow([(cx, prev), (cx, yy - 0.19)], scale=8, lw=1.0)
+        prev = yy + 0.19
+    cv.box(3.55, 1.72, 1.2, 0.4, r"1×1 conv, $\sigma$", color="pink", size=10.5)
+    cv.arrow([(cx, 1.02), (4.15, 1.02), (4.15, 1.72)], scale=8, lw=1.0)
+    cv.circle(5.32, 2.92, 0.13, r"$\odot$", fill="white", size=13, lw=1.1)
+    cv.arrow([(cx, 2.71), (cx, 2.92), (5.19, 2.92)], scale=8, lw=1.0)
+    cv.arrow([(4.15, 2.12), (4.15, 2.58), (5.32, 2.58), (5.32, 2.79)], scale=8, lw=1.0)
+    cv.op(6.1, 2.92)
+    cv.arrow([(5.45, 2.92), (5.99, 2.92)], scale=8, lw=1.0)
+    cv.arrow([(6.1, 1.0), (6.1, 2.81)], scale=8, lw=1.0)
+    cv.arrow([(6.1, 3.03), (6.1, 3.32)], scale=8, lw=1.0)
+    cv.text(6.1, 0.82, r"$s_i$", size=12.5)
+    cv.text(5.88, 3.24, r"$s_{i+1}$", size=12.5, ha="right")
+
+    # Top-right: Environment (16 maze envs + real Level 9 winning episode floors).
+    cv.box(9.2, 7.42, 6.95, 2.48, fill="white", edge=INK, lw=1.5, r=0.22, z=0)
+    cv.text(9.45, 9.65, "16 maze envs · Level 9 winning episode", size=12.5, weight="bold", ha="left")
+    floors = d["m14/floors"]
+    picks = [0, 9, 18, len(floors) - 1]
+    for k, s in enumerate(picks):
+        x = 9.42 + k * 1.66
+        floor_window(cv, floors[s], d["m14/positions"][s], x, 7.78, 1.52)
+        lab = rf"$t={s}$ (win)" if k == 3 else rf"$t={s}$"
+        cv.text(x + 0.76, 7.58, lab, size=10, color=PAL["green"][2] if k == 3 else MUTED,
+                weight="bold" if k == 3 else "normal")
+
+    # Interaction flow: Actor -> Action a_t -> Environment (clean horizontal lane at y=8.0).
+    cv.box(7.45, 7.72, 1.32, 0.56, r"Action $a_t$", fill="white", edge=INK, size=11.5, lw=1.4)
+    cv.block_arrow(6.75, 8.0, 0.65, height=0.28, color="yellow")
+    cv.arrow([(8.77, 8.0), (9.2, 8.0)], color=INK, lw=1.6, scale=11)
+
+    # Observation lane: Environment -> Observation -> corridor y=6.62 between Actor & Critic -> o_t (ZERO CROSSING!).
+    cv.box(7.45, 6.34, 1.45, 0.54, r"Observation $o_t$", fill="white", edge=RED, size=11, lw=1.5)
+    cv.arrow([(10.18, 7.42), (10.18, 6.61), (8.9, 6.61)], color=RED, lw=1.6, scale=11)
+    cv.arrow([(7.45, 6.61), (1.07, 6.61)], head=False, color=RED, lw=1.45)
+    cv.arrow([(1.07, 6.61), (1.07, 7.72)], color=RED, lw=1.45, scale=10)
+    cv.arrow([(1.07, 6.61), (1.07, 5.2)], color=RED, lw=1.45, scale=10)
+
+    # GAE + SPO actor loss + HL-Gauss critic target (clean lanes below y=6.2).
+    cv.box(12.85, 5.12, 2.35, 0.62, r"GAE  $\hat A_t$", color="yellow", size=12.5)
+    cv.arrow([(14.02, 7.42), (14.02, 5.74)], color=INK, lw=1.4)
+    cv.text(14.2, 6.55, r"$r_t$", size=13, ha="left")
+    # Critic value V_phi feeds GAE cleanly at y=5.55 (above SPO loss box).
+    cv.arrow([(6.72, 5.45), (12.85, 5.45)], color=PAL["green"][2], lw=1.35, scale=10)
+    cv.text(9.8, 5.65, r"$V_\phi(o_t)=\mathbb{E}[\mathrm{symexp}(z)]$", size=11, color=PAL["green"][2])
+
+    # SPO actor loss.
+    cv.box(7.85, 3.85, 4.35, 1.15, "", fill="white", edge=INK, lw=1.35)
+    cv.text(10.02, 4.76, "SPO actor loss", size=11, color=MUTED, weight="bold")
+    cv.text(10.02, 4.26, r"$\rho_t\hat A_t-\frac{|\hat A_t|}{2\epsilon}(\rho_t-1)^2$",
+            size=15, color=PAL["pink"][2])
+    cv.arrow([(12.85, 5.28), (12.52, 5.28), (12.52, 4.42), (12.2, 4.42)], color=INK, lw=1.3)
+
+    # HL-Gauss critic target -> red gradient directly into Critic.
+    cv.box(12.85, 3.65, 2.35, 0.62, "HL-Gauss target", color="green", size=11.5)
+    cv.arrow([(14.02, 5.12), (14.02, 4.27)], color=INK, lw=1.3)
+    cv.arrow([(12.85, 3.72), (12.55, 3.72), (12.55, 3.48), (7.3, 3.48), (7.3, 4.35), (6.72, 4.35)],
+             color=RED, lw=1.55, scale=10)
+    cv.text(9.8, 3.62, r"$\nabla_\phi$ (cross-entropy)", size=10.5, color=RED)
+
+    # Bottom-right: ExIt self-imitation with real D4 views + D4-8x TTA inference note.
+    cv.box(7.5, 0.3, 8.65, 2.9, fill="#FFF9E0", edge=PAL["yellow"][1], lw=1.5, r=0.22, z=0)
+    cv.text(7.78, 2.95, "ExIt self-imitation (off-policy winning buffer)", size=12, weight="bold", ha="left",
+            color=PAL["yellow"][2])
+    cv.box(7.78, 1.38, 1.42, 0.78, "Shortest\nwins", color="yellow", size=11)
+    cv.arrow([(9.2, 1.77), (9.55, 1.77)], scale=9)
+    crop = d["m14/crops"][t]
+    views = [np.rot90(crop, k) for k in range(4)] + [np.rot90(crop[:, ::-1], k) for k in range(4)]
+    for k, v in enumerate(views):
+        cv.image(v, 9.6 + (k % 4) * 0.64, 1.82 - (k // 4) * 0.64, 0.56, 0.56, lw=0.7)
+    cv.text(10.84, 0.88, r"$g\sim\mathrm{Unif}(D_4)$", size=11.5)
+    cv.arrow([(12.22, 1.77), (12.6, 1.77)], scale=9)
+    cv.box(12.65, 1.42, 2.48, 0.72, r"$-\log\pi_\theta(g a^\star\mid g o)$", color="pink", size=12)
+    cv.box(12.65, 0.52, 3.25, 0.58, r"Inference: $D_4$-8× symmetry ensemble", color="blue", size=10.2, r=0.08)
+
+    # Winning rollouts flow down the right margin into Shortest wins.
+    cv.arrow([(15.55, 7.42), (15.55, 2.52), (8.49, 2.52), (8.49, 2.16)], color=MUTED, lw=1.15, scale=9)
+    cv.text(15.72, 4.9, "winning rollouts", size=10, color=MUTED, rotation=90)
+
+    # Single unified red actor gradient bus (SPO + ExIt -> Actor) along x=7.18.
+    cv.arrow([(13.89, 2.14), (13.89, 2.75), (7.18, 2.75), (7.18, 7.35), (6.72, 7.35)],
+             color=RED, lw=1.55, scale=10)
+    cv.arrow([(7.85, 4.42), (7.18, 4.42)], head=False, color=RED, lw=1.55)
+    cv.text(7.3, 6.0, r"$\nabla_\theta$", size=12, color=RED, ha="left", weight="bold")
+    return "arch05_sota_spo_hlgauss_exitsil", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def fig_pqn(d):
+    cv = Canvas(16.4, 7.8)
+    t = 3
+    maps = d["train/maps"]
+    cv.container(0.28, 1.15, 3.92, 5.9, color="blue", title="16 parallel envs (train maps)")
+    for k in range(16):
+        cv.image(maps[k], 0.52 + (k % 4) * 0.88, 5.72 - (k // 4) * 1.0, 0.8, 0.8, lw=0.8)
+        cv.text(0.92 + (k % 4) * 0.88, 5.58 - (k // 4) * 1.0, f"L{d['train/levels'][k]}", size=9, color=MUTED)
+
+    y = 4.65
+    cv.block_arrow(4.32, y, 0.52, color="blue")
+    vis, crop = d["m16/visual"][t], d["m16/crops"][t]
+    imgs, edges = cards(vis, crop, n=3, frames=4)
+    cv.stack(imgs, 4.98, y - 0.68, 1.28, dx=0.065, dy=0.05, edges=edges)
+    cv.text(5.76, y - 0.98, r"$64\times9\times9$", size=12)
+    cv.arrow([(6.55, y), (6.76, y)], scale=10)
+    cv.trapezoid(6.8, y, 1.28, 1.3, 0.8, "", color="teal")
+    cv.text(7.44, y + 0.14, "Spectral", size=11.5)
+    cv.text(7.44, y - 0.15, "DRC (T=5)", size=11)
+    cv.text(7.44, y + 0.86, "SN + LayerNorm", size=10, color=PAL["teal"][2])
+    cv.arrow([(8.13, y), (8.4, y)], scale=10)
+    cv.mlp(8.48, y, [4, 4, 3], 0.64, 0.9, color="teal")
+
+    # Real distributional Q output at t=3, tightly zoomed to active support bins 37..44.
+    q = d["m16/q_probs"][t]
+    centers = d["m14/value_support"]
+    symexp = np.sign(centers) * np.expm1(np.abs(centers))
+    lo, hi = 37, 45
+    ax = cv.axes(10.22, 3.18, 2.7, 3.15, size=9.5)
+    ax.imshow(q[:, lo:hi], aspect="auto", cmap=cmap("violet"), interpolation="nearest")
+    qv_idx = q[:, lo:hi] @ np.arange(hi - lo) / np.maximum(q[:, lo:hi].sum(1), 1e-8)
+    best = int(np.argmax(d["m16/q_values"][t]))
+    ax.scatter(qv_idx, np.arange(10), s=22, c="white", edgecolors=INK, linewidths=0.85, zorder=3)
+    ax.scatter([qv_idx[best]], [best], s=85, marker="*", c=PAL["yellow"][1], edgecolors=INK, linewidths=0.75, zorder=4)
+    ax.set_yticks(range(10), ACTION_LABELS, fontsize=9.2)
+    ax.set_xticks([0, 2, 4, 6, 7], [f"{symexp[lo + k]:.0f}" for k in (0, 2, 4, 6, 7)], fontsize=9)
+    ax.set_xlabel("return support (symlog bins)", fontsize=10.5)
+    cv.arrow([(9.22, y), (9.62, y)], scale=10)
+    cv.text(11.57, 6.56, r"$p_\theta(z\mid o_t,a)$  (10 × 51)", size=13, color=PAL["violet"][2])
+
+    cv.arrow([(12.95, y), (13.38, y)], scale=10)
+    cv.box(13.42, y - 0.36, 2.65, 0.72, r"masked $\varepsilon$-greedy", color="yellow", size=12)
+    cv.arrow([(14.74, y + 0.36), (14.74, 7.35), (2.24, 7.35), (2.24, 7.05)], lw=1.45)
+    cv.text(8.5, 7.52, r"actions $a_t$ for all 16 environments", size=12)
+
+    # Boltzmann softmax policy pi_tau feeds Munchausen reward cleanly from the right of p_theta.
+    cv.arrow([(12.94, 3.62), (14.34, 3.62), (14.34, 2.25)],
+             color=PAL["violet"][2], dashed=True, lw=1.25, scale=9)
+    cv.text(14.52, 3.02, r"$\pi_\tau=\mathrm{softmax}(Q_\theta/\tau)$", size=10,
+            color=PAL["violet"][2], ha="left")
+
+    # Learning loop: Munchausen-shaped lambda-returns + HL-Gauss TD + ExIt-Q.
+    cv.box(12.6, 1.32, 3.48, 0.92, "", color="pink")
+    cv.text(14.34, 1.98, "Munchausen reward", size=11, weight="bold", color=PAL["pink"][2])
+    cv.text(14.34, 1.56, r"$r_t+\alpha\,\mathrm{clip}(\tau\log\pi_\tau(a_t\mid o_t),-1,0)$", size=11.5)
+    cv.arrow([(4.2, 1.78), (12.6, 1.78)], color=INK, lw=1.35)
+    cv.text(10.1, 1.96, r"$(o_t, a_t, r_t)$ from all envs · no replay buffer", size=10.8, color=MUTED)
+
+    cv.box(8.85, 0.32, 3.35, 0.7, r"HL-Gauss TD on $G_t^{\lambda}$", color="green", size=11.8)
+    cv.box(4.85, 0.32, 3.25, 0.7, r"ExIt-Q ($D_4$-8× margin)", color="yellow", size=11.5)
+    cv.arrow([(14.34, 1.32), (14.34, 0.67), (12.2, 0.67)], color=RED, lw=1.55)
+    cv.arrow([(8.85, 0.67), (8.1, 0.67)], head=False, color=RED, lw=1.55)
+    cv.arrow([(8.48, 0.67), (8.48, 3.65), (7.44, 3.65), (7.44, y - 0.65)], color=RED, lw=1.55, scale=10)
+    cv.text(8.62, 2.95, r"$\nabla_\theta$", size=12, color=RED, ha="left", weight="bold")
+    return "arch06_sota_pqn_btr_pipeline", cv
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+CURRICULA = {
+    "Sequential": ("blue", [0, 0, 0, 0, 1, 0, 0, 0, 0]),
+    "Mixed": ("blue", [1] * 9),
+    "ALP-GMM": ("violet", [0.2, 0.3, 0.5, 0.8, 1.0, 0.6, 0.3, 0.2, 0.1]),
+    "Rehearsal": ("green", [0.15, 0.2, 0.25, 0.3, 0.35, 1.0, 0, 0, 0]),
+    "PLR": ("yellow", [0.3, 0.5, 0.2, 0.9, 0.4, 0.7, 0.25, 0, 0]),
+    "ZPD-FullReach": ("pink", [0.1, 0.12, 0.15, 0.2, 0.3, 0.55, 1.0, 0.2, 0.1]),
 }
 
-SERIF = "Liberation Serif, Nimbus Roman, DejaVu Serif, Georgia, serif"
-SANS = "Liberation Sans, Nimbus Sans, DejaVu Sans, Arial, sans-serif"
 
-
-def _esc(text: str) -> str:
-    return (
-        text.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-    )
-
-
-def m_sub(base: str, sub: str, *, italic_base: bool = True, italic_sub: bool = True) -> str:
-    """Format an inline SVG math symbol with crisp subscript."""
-    b_sty = 'font-style="italic"' if italic_base else 'font-style="normal"'
-    s_sty = 'font-style="italic"' if italic_sub else 'font-style="normal"'
-    return f'<tspan {b_sty}>{base}</tspan><tspan {s_sty} dy="4" font-size="72%">{sub}</tspan><tspan dy="-4">&#8203;</tspan>'
-
-
-def m_sup(base: str, sup: str, *, italic_base: bool = True, italic_sup: bool = False) -> str:
-    b_sty = 'font-style="italic"' if italic_base else 'font-style="normal"'
-    s_sty = 'font-style="italic"' if italic_sup else 'font-style="normal"'
-    return f'<tspan {b_sty}>{base}</tspan><tspan {s_sty} dy="-5" font-size="70%">{sup}</tspan><tspan dy="5">&#8203;</tspan>'
-
-
-def m_subsup(base: str, sub: str, sup: str, *, italic_base: bool = True) -> str:
-    b_sty = 'font-style="italic"' if italic_base else 'font-style="normal"'
-    return (
-        f'<tspan {b_sty}>{base}</tspan>'
-        f'<tspan font-style="italic" dy="4" font-size="70%">{sub}</tspan>'
-        f'<tspan dy="-9" dx="-5" font-size="68%">{sup}</tspan>'
-        f'<tspan dy="5">&#8203;</tspan>'
-    )
-
-
-# =============================================================================
-# Reusable Hand-Crafted SVG Builder
-# =============================================================================
-
-
-class SVGCanvas:
-    def __init__(self, width: int, height: int):
-        self.w = int(width)
-        self.h = int(height)
-        self.els: list[str] = []
-
-    def add(self, snippet: str):
-        self.els.append(snippet)
-
-    def _defs(self) -> str:
-        markers = []
-        for mid, col in (
-            ("arr", C["stroke"]),
-            ("arr-red", C["red"]),
-            ("arr-blue", C["blue_dark"]),
-            ("arr-green", C["green_dark"]),
-            ("arr-purple", C["purple_dark"]),
-            ("arr-orange", C["orange"]),
-            ("arr-teal", C["teal_dark"]),
-            ("arr-gray", "#8E96A4"),
-        ):
-            markers.append(
-                f'<marker id="{mid}" viewBox="0 0 10 8" refX="8.8" refY="4" '
-                f'markerWidth="7.5" markerHeight="6" orient="auto-start-reverse">'
-                f'<path d="M 0.5,0.8 L 9.2,4 L 0.5,7.2 L 2.2,4 Z" fill="{col}"/>'
-                f'</marker>'
-            )
-        return (
-            "<defs>\n"
-            + "\n".join(markers)
-            + '\n<filter id="sh" x="-12%" y="-12%" width="128%" height="132%">'
-            + '<feDropShadow dx="0" dy="1.8" stdDeviation="2.2" flood-color="#000000" flood-opacity="0.075"/>'
-            + "</filter>\n"
-            + '<radialGradient id="sphereGrad" cx="35%" cy="30%" r="68%">'
-            + '<stop offset="0%" stop-color="#F8FBFF"/>'
-            + '<stop offset="48%" stop-color="#DCE6F2"/>'
-            + '<stop offset="85%" stop-color="#B0C0D4"/>'
-            + '<stop offset="100%" stop-color="#8C9DB5"/>'
-            + "</radialGradient>\n"
-            + "</defs>"
-        )
-
-    def to_svg(self) -> str:
-        body = "\n".join(self.els)
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
-            f'viewBox="0 0 {self.w} {self.h}">\n'
-            f"{self._defs()}\n"
-            f'<rect width="{self.w}" height="{self.h}" fill="#FFFFFF"/>\n'
-            f"{body}\n"
-            f"</svg>\n"
-        )
-
-    def save(self, stem_path: Path):
-        """Write standalone .svg and render 3x retina .png via headless Chrome."""
-        svg_path = stem_path.with_suffix(".svg")
-        png_path = stem_path.with_suffix(".png")
-        svg_path.parent.mkdir(parents=True, exist_ok=True)
-        svg_code = self.to_svg()
-        svg_path.write_text(svg_code, encoding="utf-8")
-
-        html = (
-            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
-            "*{margin:0;padding:0;box-sizing:border-box;}"
-            f"html,body{{width:{self.w}px;height:{self.h}px;background:#fff;overflow:hidden;}}"
-            "</style></head><body>"
-            f"{svg_code}"
-            "</body></html>"
-        )
-        with tempfile.TemporaryDirectory() as td:
-            hp = Path(td) / "fig.html"
-            hp.write_text(html, encoding="utf-8")
-            subprocess.run(
-                [
-                    "google-chrome",
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--hide-scrollbars",
-                    "--force-device-scale-factor=3",
-                    f"--window-size={self.w},{self.h}",
-                    f"--screenshot={png_path}",
-                    f"file://{hp}",
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        im = Image.open(png_path)
-        assert im.size == (self.w * 3, self.h * 3), f"Unexpected PNG size {im.size}"
-        return svg_path, png_path
-
-    # --- Basic Typography & Layout Primitives ---
-
-    def pill_label(
-        self,
-        x: float,
-        y: float,
-        markup: str,
-        *,
-        fs: float = 12.2,
-        font: str = SERIF,
-        color: str = C["red"],
-        italic: bool = True,
-        bold: bool = True,
-        pad_x: float = 6,
-        pad_y: float = 3,
-        w_est: float | None = None,
-    ):
-        """Draw a label over a crisp white halo pill so curves never strike through text."""
-        # Strip simple XML tags to estimate width safely
-        import re
-        plain = re.sub(r"<[^>]+>", "", markup)
-        w = w_est if w_est is not None else max(32.0, len(plain) * fs * 0.56 + pad_x * 2)
-        h = fs + pad_y * 2 + 2
-        self.add(f'<rect x="{x - w*0.5:.1f}" y="{y - h*0.5:.1f}" width="{w:.1f}" height="{h:.1f}" rx="5" fill="#FFFFFF" opacity="0.94"/>')
-        self.label(x, y, markup, fs=fs, font=font, color=color, bold=bold, italic=italic)
-
-    def section_title(self, x: float, y: float, title: str, subtitle: str = "", *, fs: float = 21):
-        self.add(
-            f'<text x="{x}" y="{y}" font-family="{SERIF}" font-size="{fs}" '
-            f'font-weight="700" fill="{C["ink"]}">{_esc(title)}</text>'
-        )
-        if subtitle:
-            self.add(
-                f'<text x="{x}" y="{y + 20}" font-family="{SANS}" font-size="12.2" '
-                f'fill="{C["muted"]}">{_esc(subtitle)}</text>'
-            )
-
-    def label(
-        self,
-        x: float,
-        y: float,
-        markup: str,
-        *,
-        fs: float = 14,
-        font: str = SERIF,
-        color: str = C["ink"],
-        anchor: str = "middle",
-        bold: bool = False,
-        italic: bool = False,
-    ):
-        fw = ' font-weight="700"' if bold else ""
-        fi = ' font-style="italic"' if italic else ""
-        self.add(
-            f'<text x="{x}" y="{y}" font-family="{font}" font-size="{fs}"'
-            f'{fw}{fi} fill="{color}" text-anchor="{anchor}" dominant-baseline="middle">{markup}</text>'
-        )
-
-    def dashed_divider(self, x1: float, y1: float, x2: float, y2: float):
-        self.add(
-            f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{C["divider"]}" '
-            f'stroke-width="2.1" stroke-dasharray="7,6" stroke-linecap="round"/>'
-        )
-
-    def gray_pill(self, x: float, y: float, w: float, h: float, *, rx: float = 14, fill: str = C["pill"]):
-        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}"/>')
-
-    def node(
-        self,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        title: str,
-        sub: str = "",
-        *,
-        fill: str = C["yellow"],
-        stroke: str = C["stroke"],
-        sw: float = 1.5,
-        rx: float = 10,
-        fs: float = 15.5,
-        sub_fs: float = 11.8,
-        title_color: str = C["ink"],
-        sub_color: str = C["muted"],
-        shadow: bool = True,
-        bold: bool = False,
-        serif: bool = True,
-    ):
-        flt = ' filter="url(#sh)"' if shadow else ""
-        self.add(
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{flt}/>'
-        )
-        cx = x + w * 0.5
-        ff = SERIF if serif else SANS
-        fw = ' font-weight="700"' if bold else ""
-        if sub:
-            self.add(
-                f'<text x="{cx}" y="{y + h * 0.39}" font-family="{ff}" font-size="{fs}"{fw} '
-                f'fill="{title_color}" text-anchor="middle" dominant-baseline="middle">{title}</text>'
-            )
-            self.add(
-                f'<text x="{cx}" y="{y + h * 0.72}" font-family="{SANS}" font-size="{sub_fs}" '
-                f'fill="{sub_color}" text-anchor="middle" dominant-baseline="middle">{sub}</text>'
-            )
-        else:
-            # Support multi-line title via '\n'
-            lines = title.split("\n")
-            if len(lines) == 1:
-                self.add(
-                    f'<text x="{cx}" y="{y + h * 0.51}" font-family="{ff}" font-size="{fs}"{fw} '
-                    f'fill="{title_color}" text-anchor="middle" dominant-baseline="middle">{lines[0]}</text>'
-                )
-            else:
-                lh = fs * 1.24
-                y0 = y + h * 0.5 - (len(lines) - 1) * lh * 0.5
-                for i, ln in enumerate(lines):
-                    self.add(
-                        f'<text x="{cx}" y="{y0 + i * lh}" font-family="{ff}" font-size="{fs}"{fw} '
-                        f'fill="{title_color}" text-anchor="middle" dominant-baseline="middle">{ln}</text>'
-                    )
-
-    def chip(
-        self,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        markup: str,
-        *,
-        fill: str = C["white"],
-        stroke: str = C["stroke"],
-        sw: float = 1.4,
-        rx: float = 7,
-        fs: float = 16.5,
-        italic: bool = True,
-        color: str = C["ink"],
-    ):
-        fi = ' font-style="italic"' if italic else ""
-        self.add(
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>'
-        )
-        self.add(
-            f'<text x="{x + w * 0.5}" y="{y + h * 0.52}" font-family="{SERIF}" font-size="{fs}"{fi} '
-            f'fill="{color}" text-anchor="middle" dominant-baseline="middle">{markup}</text>'
-        )
-
-    def badge(
-        self,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        text: str,
-        *,
-        fill: str = C["teal"],
-        stroke: str = C["teal_dark"],
-        color: str = C["teal_dark"],
-        fs: float = 12.2,
-    ):
-        self.add(
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h * 0.5}" '
-            f'fill="{fill}" stroke="{stroke}" stroke-width="1.2"/>'
-        )
-        self.add(
-            f'<text x="{x + w * 0.5}" y="{y + h * 0.52}" font-family="{SANS}" font-size="{fs}" '
-            f'font-weight="600" fill="{color}" text-anchor="middle" dominant-baseline="middle">{text}</text>'
-        )
-
-    def tab_card(
-        self,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        tab_text: str,
-        tab_fill: str,
-        *,
-        tab_w: float | None = None,
-        card_fill: str = C["card"],
-        stroke: str = C["stroke"],
-    ):
-        """Worked-example rounded card with floating colored header pill (DeepSeek/RLVR style)."""
-        self.add(
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="15" '
-            f'fill="{card_fill}" stroke="{stroke}" stroke-width="1.4" filter="url(#sh)"/>'
-        )
-        tw = tab_w if tab_w is not None else min(w - 28, max(124, len(tab_text) * 8.4 + 26))
-        th = 28
-        tx = x + (w - tw) * 0.5
-        ty = y - th * 0.5
-        self.add(
-            f'<rect x="{tx}" y="{ty}" width="{tw}" height="{th}" rx="7" '
-            f'fill="{tab_fill}" stroke="{stroke}" stroke-width="1.2"/>'
-        )
-        self.add(
-            f'<text x="{tx + tw * 0.5}" y="{ty + th * 0.53}" font-family="{SANS}" font-size="12.8" '
-            f'font-weight="600" fill="#18181B" text-anchor="middle" dominant-baseline="middle">{_esc(tab_text)}</text>'
-        )
-
-    def op_circle(self, cx: float, cy: float, r: float, symbol: str, *, fill: str = "#FFFFFF", stroke: str = C["stroke"], color: str = C["ink"], fs: float = 15):
-        self.add(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>')
-        self.add(
-            f'<text x="{cx}" y="{cy + 0.8}" font-family="{SANS}" font-size="{fs}" font-weight="700" '
-            f'fill="{color}" text-anchor="middle" dominant-baseline="middle">{symbol}</text>'
-        )
-
-    def arrow(
-        self,
-        x1: float,
-        y1: float,
-        x2: float,
-        y2: float,
-        *,
-        color: str = C["stroke"],
-        marker: str = "arr",
-        sw: float = 1.6,
-        dash: str = "",
-    ):
-        da = f' stroke-dasharray="{dash}"' if dash else ""
-        mk = f' marker-end="url(#{marker})"' if marker else ""
-        self.add(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" stroke-width="{sw}"{da}{mk}/>')
-
-    def curve(
-        self,
-        d: str,
-        *,
-        color: str = C["stroke"],
-        marker: str = "arr",
-        sw: float = 1.6,
-        dash: str = "",
-    ):
-        da = f' stroke-dasharray="{dash}"' if dash else ""
-        mk = f' marker-end="url(#{marker})"' if marker else ""
-        self.add(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linecap="round"{da}{mk}/>')
-
-    def legend_pill(self, x: float, y: float, items: list[tuple[str, str]], *, w: float = 122, item_h: float = 42, gap: float = 11):
-        """Exact DeepSeekMath right-side borderless gray legend container."""
-        pad = 12
-        h = pad * 2 + len(items) * item_h + max(0, len(items) - 1) * gap
-        self.gray_pill(x, y, w, h, rx=14)
-        for i, (label, fill) in enumerate(items):
-            by = y + pad + i * (item_h + gap)
-            self.node(
-                x + 11,
-                by,
-                w - 22,
-                item_h,
-                label,
-                fill=fill,
-                rx=8,
-                fs=12.6,
-                sw=1.35,
-                shadow=False,
-            )
-
-    # --- Bespoke Domain Vector Artwork (Multi-Floor Maze, HL-Gauss, Q-Head, Hypersphere) ---
-
-    def mini_maze(self, x: float, y: float, size: float, *, mode: str = "full", show_coords: bool = False):
-        """Hand-drawn crisp vector Multi-Floor Maze dungeon tile visual."""
-        n = 7
-        cell = size / n
-        # Outer subtle shadow frame
-        self.add(
-            f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="7" '
-            f'fill="#F8FAFC" stroke="{C["stroke"]}" stroke-width="1.4" filter="url(#sh)"/>'
-        )
-        if mode == "collapsed":
-            # Blurred scalar pink/coral dot representing AdaptiveAvgPool2d(1)
-            self.add(f'<rect x="{x+2}" y="{y+2}" width="{size-4}" height="{size-4}" rx="5" fill="#FADBD8"/>')
-            self.add(f'<circle cx="{x + size*0.5}" cy="{y + size*0.5}" r="{size*0.24}" fill="#E6B0AA" stroke="{C["red"]}" stroke-width="1.2" stroke-dasharray="3,2"/>')
-            self.label(x + size * 0.5, y + size * 0.51, "1×1", fs=14, font=SANS, color=C["red"], bold=True)
-            return
-
-        walls = {
-            (0, 0), (0, 1), (0, 5), (0, 6),
-            (1, 1), (1, 4), (2, 1), (2, 4),
-            (4, 1), (4, 2), (4, 5), (5, 2), (5, 5), (6, 0), (6, 6),
-        }
-        wave_d = {"wave0": 1, "wave2": 2, "wave5": 5}.get(mode, -1)
-
-        # Draw grid cells
-        for r in range(n):
-            for c in range(n):
-                cx = x + c * cell
-                cy = y + r * cell
-                if (r, c) in walls:
-                    self.add(f'<rect x="{cx+0.8}" y="{cy+0.8}" width="{cell-1.6}" height="{cell-1.6}" rx="2" fill="#475569"/>')
-                else:
-                    fc = "#FFFFFF"
-                    if wave_d >= 0:
-                        d = max(abs(r - 3), abs(c - 3))
-                        if d <= wave_d:
-                            t = 1.0 - d / (wave_d + 1.4)
-                            r_c = int(255 - 125 * t)
-                            g_c = int(255 - 55 * t)
-                            b_c = 255
-                            fc = f"#{r_c:02x}{g_c:02x}{b_c:02x}"
-                    self.add(f'<rect x="{cx+0.4}" y="{cy+0.4}" width="{cell-0.8}" height="{cell-0.8}" fill="{fc}" stroke="#E2E8F0" stroke-width="0.6"/>')
-
-        if mode == "path":
-            # Draw orange BFS optimal path trace: Agent(3,3) -> Key(1,5) -> Door(3,5) -> Goal(5,3)
-            pts = [(3.5, 3.5), (3.5, 2.5), (1.5, 2.5), (1.5, 5.5), (3.5, 5.5), (3.5, 4.5), (5.5, 4.5), (5.5, 3.5)]
-            d = " ".join(("M" if i == 0 else "L") + f" {x + pc * cell:.1f},{y + pr * cell:.1f}" for i, (pr, pc) in enumerate(pts))
-            self.add(f'<path d="{d}" fill="none" stroke="{C["orange"]}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,2.5"/>')
-
-        # Hand-crafted mini entity icons!
-        # 1. Agent at (3, 3) — blue circle with white visor dot
-        ax, ay = x + 3.5 * cell, y + 3.5 * cell
-        self.add(f'<circle cx="{ax}" cy="{ay}" r="{cell*0.36}" fill="#2563EB" stroke="#1E3A8A" stroke-width="1.0"/>')
-        self.add(f'<circle cx="{ax + cell*0.12}" cy="{ay - cell*0.06}" r="{cell*0.10}" fill="#FFFFFF"/>')
-
-        # 2. Key at (1, 5) — golden bow + shaft
-        kx, ky = x + 5.5 * cell, y + 1.5 * cell
-        self.add(f'<circle cx="{kx - cell*0.14}" cy="{ky}" r="{cell*0.18}" fill="#FACC15" stroke="#A16207" stroke-width="0.9"/>')
-        self.add(f'<line x1="{kx + cell*0.04}" y1="{ky}" x2="{kx + cell*0.30}" y2="{ky}" stroke="#A16207" stroke-width="1.5" stroke-linecap="round"/>')
-        self.add(f'<line x1="{kx + cell*0.22}" y1="{ky}" x2="{kx + cell*0.22}" y2="{ky + cell*0.16}" stroke="#A16207" stroke-width="1.2"/>')
-
-        # 3. Locked Door at (3, 5) — orange door with tiny keyhole
-        dx_i, dy_i = x + 5 * cell, y + 3 * cell
-        self.add(f'<rect x="{dx_i + cell*0.15}" y="{dy_i + cell*0.12}" width="{cell*0.70}" height="{cell*0.76}" rx="1.8" fill="#FB923C" stroke="#9A3412" stroke-width="0.9"/>')
-        self.add(f'<circle cx="{dx_i + cell*0.50}" cy="{dy_i + cell*0.48}" r="{cell*0.11}" fill="#7C2D12"/>')
-
-        # 4. Enemy at (2, 2) — crimson diamond/chaser (when mode != wave)
-        if mode in ("full", "path"):
-            ex, ey = x + 2.5 * cell, y + 2.5 * cell
-            r_e = cell * 0.34
-            self.add(f'<polygon points="{ex},{ey-r_e} {ex+r_e},{ey} {ex},{ey+r_e} {ex-r_e},{ey}" fill="#EF4444" stroke="#991B1B" stroke-width="0.9"/>')
-
-        # 5. Goal / Stairs at (5, 3) — bright green 5-point star
-        gx, gy = x + 3.5 * cell, y + 5.5 * cell
-        star_pts = []
-        for i in range(10):
-            ang = math.radians(-90 + i * 36)
-            rr = cell * (0.37 if i % 2 == 0 else 0.16)
-            star_pts.append(f"{gx + rr * math.cos(ang):.1f},{gy + rr * math.sin(ang):.1f}")
-        self.add(f'<polygon points="{" ".join(star_pts)}" fill="#22C55E" stroke="#166534" stroke-width="0.8"/>')
-
-        # Outer crisp border
-        self.add(f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="7" fill="none" stroke="{C["stroke"]}" stroke-width="1.4"/>')
-
-        if show_coords:
-            # Tiny subtle (x, y) axis indicator arrows along top & left of maze
-            self.arrow(x + 6, y - 8, x + size - 6, y - 8, color=C["blue_dark"], marker="arr-blue", sw=1.2)
-            self.label(x + size + 10, y - 8, "x", fs=11, color=C["blue_dark"], italic=True)
-            self.arrow(x - 8, y + 6, x - 8, y + size - 6, color=C["blue_dark"], marker="arr-blue", sw=1.2)
-            self.label(x - 8, y + size + 9, "y", fs=11, color=C["blue_dark"], italic=True)
-
-    def mini_hlgauss(self, x: float, y: float, w: float, h: float):
-        """Crisp SVG 51-bin Symlog HL-Gauss bar chart + smooth Gaussian curve."""
-        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="#FFFFFF" stroke="{C["stroke"]}" stroke-width="1.3"/>')
-        bx0, bx1 = x + 10, x + w - 10
-        by_base = y + h - 15
-        bar_max_h = h - 26
-        nb = 21
-        xs = np.linspace(-5.0, 5.0, nb)
-        mu, sig = 1.4, 0.78
-        probs = np.exp(-0.5 * ((xs - mu) / sig) ** 2)
-        bw = (bx1 - bx0) / nb
-        for i, p in enumerate(probs):
-            bh = max(1.5, float(p) * bar_max_h * 0.90)
-            col = "#8EC07C" if abs(xs[i] - mu) < 1.9 else "#DCEFD8"
-            self.add(
-                f'<rect x="{bx0 + i * bw + 0.8:.1f}" y="{by_base - bh:.1f}" '
-                f'width="{bw - 1.6:.1f}" height="{bh:.1f}" rx="1.0" fill="{col}" stroke="#4A7C44" stroke-width="0.5"/>'
-            )
-        # Smooth bell curve
-        gx = np.linspace(bx0, bx1, 60)
-        gt = np.linspace(-5.0, 5.0, 60)
-        gy = by_base - np.exp(-0.5 * ((gt - mu) / sig) ** 2) * bar_max_h * 0.94
-        d = " ".join(("M" if i == 0 else "L") + f" {px:.1f},{py:.1f}" for i, (px, py) in enumerate(zip(gx, gy)))
-        self.add(f'<path d="{d}" fill="none" stroke="{C["green_dark"]}" stroke-width="1.6"/>')
-        self.add(f'<line x1="{bx0}" y1="{by_base}" x2="{bx1}" y2="{by_base}" stroke="{C["stroke"]}" stroke-width="1.0"/>')
-        self.label(bx0 + 3, by_base + 9, "−5", fs=9.5, font=SANS, color=C["muted"], anchor="start")
-        self.label((bx0 + bx1) * 0.5, by_base + 9, "51 symlog bins", fs=9.5, font=SANS, color=C["muted"])
-        self.label(bx1 - 3, by_base + 9, "+5", fs=9.5, font=SANS, color=C["muted"], anchor="end")
-
-    def mini_q_heatmap(self, x: float, y: float, w: float, h: float):
-        """Crisp SVG 10-action × 25-column distributional Q-head strip."""
-        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" fill="#FFFFFF" stroke="{C["stroke"]}" stroke-width="1.3"/>')
-        gx0, gy0, gw, gh = x + 10, y + 8, w - 20, h - 22
-        nb = 22
-        rh = gh / 10.0
-        cw = gw / nb
-        xs = np.linspace(-5.0, 5.0, nb)
-        mus = [1.5, 0.3, -0.9, 2.5, -1.6, -1.3, -1.5, -1.1, 1.1, 0.1]
-        for r in range(10):
-            vals = np.exp(-0.5 * ((xs - mus[r]) / 0.80) ** 2)
-            for c, v in enumerate(vals):
-                if r == 3:
-                    # Best valid action highlighted in crisp green
-                    rr = int(255 - 195 * v)
-                    gg = int(255 - 95 * v)
-                    bb = int(255 - 185 * v)
-                else:
-                    rr = int(255 - 180 * v)
-                    gg = int(255 - 135 * v)
-                    bb = int(255 - 45 * v)
-                self.add(f'<rect x="{gx0 + c*cw:.1f}" y="{gy0 + r*rh:.1f}" width="{cw+0.3:.1f}" height="{rh+0.2:.1f}" fill="#{rr:02x}{gg:02x}{bb:02x}"/>')
-        self.add(f'<rect x="{gx0}" y="{gy0}" width="{gw}" height="{gh}" fill="none" stroke="#64748B" stroke-width="0.8"/>')
-        self.label(x + w * 0.5, y + h - 7, "10 actions × 51 symlog bins", fs=9.5, font=SANS, color=C["muted"])
-
-    def hypersphere_3d(self, cx: float, cy: float, R: float):
-        """Photorealistic SVG radial-shaded 3D Unit Hypersphere S^{255} with LERP projection."""
-        # Shaded sphere
-        self.add(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="url(#sphereGrad)" stroke="#5A6C82" stroke-width="1.4" filter="url(#sh)"/>')
-        # Equator dashed ellipse
-        self.add(
-            f'<ellipse cx="{cx}" cy="{cy}" rx="{R}" ry="{R * 0.27:.1f}" '
-            f'fill="none" stroke="#64748B" stroke-width="1.0" stroke-dasharray="4,3.5" opacity="0.75"/>'
-        )
-        # Origin dot
-        self.add(f'<circle cx="{cx}" cy="{cy}" r="3.2" fill="{C["ink"]}"/>')
-
-        # Unit vectors x (132 deg) and h (26 deg)
-        ax_r = math.radians(-130)  # SVG y points down -> negative angle = upper half!
-        ah_r = math.radians(-26)
-        px, py = cx + R * math.cos(ax_r), cy + R * math.sin(ax_r)
-        hx, hy = cx + R * math.cos(ah_r), cy + R * math.sin(ah_r)
-
-        # Chord point u = (1-a)x + a*h
-        al = 0.42
-        ux = (1 - al) * px + al * hx
-        uy = (1 - al) * py + al * hy
-        du = math.hypot(ux - cx, uy - cy)
-        ox = cx + R * (ux - cx) / du
-        oy = cy + R * (uy - cy) / du
-
-        # Arrows from origin
-        self.arrow(cx, cy, px, py, color=C["blue_dark"], marker="arr-blue", sw=1.8)
-        self.arrow(cx, cy, hx, hy, color=C["teal_dark"], marker="arr-teal", sw=1.8)
-        # Dashed golden chord between x and h
-        self.add(f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{hx:.1f}" y2="{hy:.1f}" stroke="#B7791F" stroke-width="1.6" stroke-dasharray="5,3"/>')
-        # Coral projection arrow from chord to sphere surface
-        self.arrow(ux, uy, ox, oy, color=C["red"], marker="arr-red", sw=2.1)
-
-        # Surface markers
-        for mx, my, col in ((px, py, C["blue_dark"]), (hx, hy, C["teal_dark"]), (ux, uy, "#B7791F"), (ox, oy, C["red"])):
-            self.add(f'<circle cx="{mx:.1f}" cy="{my:.1f}" r="4.5" fill="{col}" stroke="#FFFFFF" stroke-width="1.3"/>')
-
-        # Labels cleanly placed outside sphere / clear of radii
-        self.label(px - 10, py - 8, f"{m_sup('x ∈ S', '255', italic_base=True)}", fs=14, color=C["blue_dark"], anchor="end", bold=True)
-        self.label(hx + 10, hy - 6, f"{m_sup('h ∈ S', '255', italic_base=True)}", fs=14, color=C["teal_dark"], anchor="start", bold=True)
-        self.label(ox + 2, oy - 16, m_sub("x", "out", italic_sub=False), fs=15, color=C["red"], bold=True)
-        # Subtle white pill behind (1-alpha)x + alpha h below chord
-        self.add(f'<rect x="{ux - 54:.1f}" y="{uy + 9:.1f}" width="102" height="20" rx="5" fill="#FFFFFF" opacity="0.86"/>')
-        self.label(ux - 3, uy + 19.5, "(1−α)x + αh", fs=12.5, color="#8F5B00", italic=True, bold=True)
-        self.label(cx, cy + R + 22, f"Unit Hypersphere {m_sup('S', '255', italic_base=True)}  (‖x‖₂ = 1)", fs=13.5, color=C["ink"], bold=True)
-
-
-# =============================================================================
-# 1. arch01_baseline_vs_coordspatial (DeepSeekMath Top-vs-Bottom Comparison!)
-# =============================================================================
-
-
-def build_arch01(out_dir: Path):
-    svg = SVGCanvas(1180, 620)
-
-    # --- TOP: Baseline CNN (SmallDictExtractor) ---
-    svg.section_title(38, 46, "Baseline CNN", "SmallDictExtractor · PPO / A2C Wave 1  (79% stationary · 18.1% Test)")
-
-    svg.mini_maze(44, 96, 92, mode="full")
-    svg.label(90, 203, f"{m_sub('o', 'vis')}  (16×9×9)", fs=12.5, color=C["muted"])
-    svg.chip(54, 224, 72, 34, m_sub("o", "vec"), fs=15.5)
-    svg.label(90, 270, "(15,)", fs=11, font=SANS, color=C["muted"])
-
-    svg.node(184, 112, 134, 60, "2-Layer CNN", "3×3 (32 → 64)", fill=C["yellow"])
-    svg.node(184, 214, 134, 52, "Vec MLP", "15 → 64 → 64", fill=C["yellow"])
-    svg.arrow(138, 142, 182, 142)
-    svg.arrow(128, 240, 182, 240)
-
-    # Spatial Collapse Bottleneck
-    svg.node(368, 108, 144, 68, "1×1 AvgPool", "Spatial Collapse", fill=C["rose"], title_color="#7A1C1C", sub_color="#991B1B")
-    svg.mini_maze(536, 112, 60, mode="collapsed")
-    svg.arrow(320, 142, 366, 142)
-    svg.arrow(514, 142, 534, 142, color=C["red"], marker="arr-red")
-
-    # Concat & Fusion
-    svg.gray_pill(634, 114, 82, 130, rx=12)
-    svg.chip(646, 126, 58, 38, "64", italic=False, fill=C["rose"], fs=14.5)
-    svg.chip(646, 194, 58, 38, "64", italic=False, fill=C["yellow"], fs=14.5)
-    svg.label(675, 178, "‖", fs=14.5, font=SANS, color=C["muted"], bold=True)
-    svg.label(675, 258, "cat (128)", fs=11, font=SANS, color=C["muted"])
-    svg.arrow(598, 145, 644, 145)
-    svg.curve("M 320,240 C 460,240 530,213 644,213")
-
-    svg.node(756, 146, 118, 66, "Fusion", "128 → 128", fill=C["blue"])
-    svg.arrow(718, 179, 754, 179)
-
-    svg.node(910, 146, 130, 66, "Policy Model", f"{m_sub('π', 'θ')} (unmasked)", fill=C["yellow"])
-    svg.arrow(876, 179, 908, 179)
-
-    svg.chip(1072, 159, 44, 40, m_sub("a", "t"), fs=17)
-    svg.arrow(1042, 179, 1070, 179)
-
-    # --- SINGLE DEEPSEEK-STYLE HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(38, 300, 1000, 300)
-
-    # --- BOTTOM: CoordSpatial + Action Mask (M1–M3) ---
-    svg.section_title(38, 338, "CoordSpatial + Mask", "M1–M3 · IMPALA ResNet + CoordConv + 3-Branch Readout  (4% stationary · 58.9% Test)")
-
-    svg.mini_maze(44, 396, 92, mode="full", show_coords=True)
-    svg.label(90, 504, "vis ⊕ (dx, dy)", fs=12.5, color=C["blue_dark"], italic=True)
-    svg.chip(54, 530, 72, 34, m_sub("o", "vec"), fs=15.5)
-    svg.label(90, 576, "(15,) / (60,)", fs=11, font=SANS, color=C["muted"])
-
-    svg.node(184, 412, 140, 62, "IMPALA Stem", "ResBlocks 32→64", fill=C["yellow"])
-    svg.node(184, 520, 140, 52, "Vec Net", "LN · V → 64", fill=C["yellow"])
-    svg.arrow(138, 443, 182, 443)
-    svg.arrow(128, 546, 182, 546)
-
-    # DeepSeekMath-style borderless gray pill cradling the 3 spatial readout branches!
-    svg.gray_pill(368, 378, 168, 148, rx=14)
-    svg.chip(380, 390, 144, 34, "3×3 Pool (144)", italic=False, fill=C["blue"], fs=13.2)
-    svg.chip(380, 435, 144, 34, "Center 3×3 (72)", italic=False, fill=C["lavender"], fs=13.2)
-    svg.chip(380, 480, 144, 34, "Global Max (64)", italic=False, fill=C["teal"], fs=13.2)
-
-    svg.curve("M 326,443 C 348,443 352,407 378,407")
-    svg.arrow(326, 443, 378, 452)
-    svg.curve("M 326,443 C 348,443 352,497 378,497")
-
-    # LN Fusion -> Policy -> Action Mask -> a* (evenly spread 4 incoming arrowheads at 459, 475, 491, 507!)
-    svg.node(584, 450, 126, 66, "LN Fusion", "344 → 128", fill=C["blue"])
-    svg.curve("M 526,407 C 556,407 556,459 582,459")
-    svg.curve("M 526,452 C 554,452 554,475 582,475")
-    svg.curve("M 526,497 C 554,497 556,491 582,491")
-    svg.curve("M 326,546 C 470,546 530,507 582,507")
-
-    svg.node(746, 450, 126, 66, "Policy Model", f"{m_sub('π', 'θ')} (MaskablePPO)", fill=C["yellow"])
-    svg.arrow(712, 483, 744, 483)
-
-    svg.node(908, 450, 126, 66, "Action Mask", "Invalid → −∞", fill=C["green"], title_color=C["green_dark"])
-    svg.arrow(874, 483, 906, 483)
-
-    svg.chip(1070, 463, 46, 40, m_sup("a", "*", italic_base=True), fs=17)
-    svg.arrow(1036, 483, 1068, 483)
-
-    # Right-side DeepSeekMath Legend Pill
-    svg.legend_pill(
-        1030,
-        228,
-        [
-            ("Trained\nModels", C["yellow"]),
-            ("Spatial\nFusion", C["blue"]),
-            ("Action\nMask", C["green"]),
-            ("Bottleneck", C["rose"]),
-        ],
-        w=120,
-        item_h=40,
-        gap=9,
-    )
-
-    svg.save(out_dir / "arch01_baseline_vs_coordspatial")
-
-
-# =============================================================================
-# 2. arch02_relational_mhsa_and_lstm (M4 Relational MHSA + M8 RecurrentPPO)
-# =============================================================================
-
-
-def build_arch02(out_dir: Path):
-    svg = SVGCanvas(1180, 650)
-
-    # --- TOP: M4 Relational MHSA ---
-    svg.section_title(38, 42, "M4: Relational MHSA", "Zambaldi et al. (ICLR'19) + Pre-LN GTrXL (ICML'20)")
-
-    svg.mini_maze(44, 110, 86, mode="full", show_coords=True)
-    svg.chip(54, 222, 66, 32, m_sub("o", "vec"), fs=15)
-
-    svg.node(166, 122, 112, 58, "Conv Stem", "32 → 64", fill=C["blue"])
-    svg.node(166, 212, 112, 50, "CLS Proj", "LN · 64", fill=C["blue"])
-    svg.arrow(132, 151, 164, 151)
-    svg.arrow(122, 238, 164, 238)
-
-    # Borderless gray grouping pill for Token Sequence [t_1, t_2, ..., t_81, CLS] — ZERO X-crossing!
-    svg.gray_pill(318, 98, 92, 186, rx=14)
-    svg.chip(330, 110, 68, 30, m_sub("t", "1"), fs=14.5)
-    svg.chip(330, 148, 68, 30, m_sub("t", "2"), fs=14.5)
-    svg.label(364, 190, "···", fs=16, font=SANS, color=C["muted"], bold=True)
-    svg.chip(330, 204, 68, 30, m_sub("t", "81"), fs=14.5)
-    svg.chip(330, 242, 68, 30, "CLS", italic=False, fill=C["yellow"], fs=13)
-    svg.label(364, 298, "82 tokens (d=64)", fs=11.5, font=SANS, color=C["muted"])
-
-    svg.arrow(280, 151, 316, 151)
-    svg.curve("M 280,237 C 302,237 302,257 328,257")
-
-    # Hero 2x Pre-LN MHSA block with graceful arched attention ribbons cleanly overhead!
-    svg.node(460, 154, 174, 78, "2× Pre-LN MHSA", "4 Heads · FFN 128 · ReLU", fill=C["yellow"], bold=True)
-    svg.arrow(412, 193, 458, 193)
-
-    ent_specs = [
-        (476, "CLS", C["yellow"]),
-        (526, "Key", "#FEF08A"),
-        (576, "Door", "#FED7AA"),
-        (626, "Enemy", C["rose"]),
-    ]
-    svg.curve("M 476,112 C 495,78 557,78 576,112", color=C["purple_dark"], marker="", sw=1.35)
-    svg.curve("M 526,112 C 544,86 608,86 626,112", color=C["purple_dark"], marker="", sw=1.35)
-    svg.curve("M 476,112 C 510,64 592,64 626,112", color=C["purple_dark"], marker="", sw=1.1, dash="4,3")
-    svg.curve("M 526,112 C 540,96 562,96 576,112", color=C["purple_dark"], marker="", sw=1.35)
-    for ex, elbl, efill in ent_specs:
-        svg.add(f'<rect x="{ex-21}" y="110" width="42" height="22" rx="11" fill="{efill}" stroke="{C["purple_dark"]}" stroke-width="1.1"/>')
-        svg.label(ex, 121.5, elbl, fs=10.5, font=SANS, color=C["ink"], bold=True)
-    svg.label(551, 56, "pairwise self-attention", fs=11.5, font=SANS, color=C["purple_dark"], italic=True)
-    svg.add(f'<line x1="547" y1="132" x2="547" y2="152" stroke="{C["purple_dark"]}" stroke-width="1.1" stroke-dasharray="3,2"/>')
-
-    # Readout gray pill [CLS, Max, Mean, Center 3x3]
-    svg.gray_pill(682, 98, 132, 186, rx=14)
-    svg.chip(694, 110, 108, 33, "CLS (64)", italic=False, fill=C["yellow"], fs=12.6)
-    svg.chip(694, 152, 108, 33, "Max (64)", italic=False, fill=C["blue"], fs=12.6)
-    svg.chip(694, 194, 108, 33, "Mean (64)", italic=False, fill=C["teal"], fs=12.6)
-    svg.chip(694, 236, 108, 33, "Center 3×3 (72)", italic=False, fill=C["lavender"], fs=12.0)
-
-    for ty in (126, 168, 210, 252):
-        svg.curve(f"M 636,193 C 660,193 660,{ty} 692,{ty}")
-
-    svg.node(858, 160, 116, 66, "LN Fusion", "264 → 128", fill=C["blue"])
-    svg.arrow(816, 193, 856, 193)
-
-    svg.node(1008, 160, 128, 66, "Policy Model", "MaskablePPO", fill=C["yellow"])
-    svg.arrow(976, 193, 1006, 193)
-
-    # --- SINGLE HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(38, 322, 1000, 322)
-
-    # --- BOTTOM: M8 RecurrentPPO (Decoupled Actor & Critic LSTM) ---
-    svg.section_title(38, 356, "M8: RecurrentPPO", "Ni et al. (ICML'22) · Decoupled 1-layer Actor & Critic LSTMs (H = 128)")
-
-    svg.mini_maze(44, 454, 78, mode="full")
-    svg.label(83, 548, m_sub("o", "t"), fs=15.5, italic=True)
-
-    svg.node(156, 462, 126, 62, "CoordSpatial", "Shared (128)", fill=C["blue"])
-    svg.arrow(124, 493, 154, 493)
-
-    svg.chip(312, 474, 44, 38, m_sub("z", "t"), fs=16.5)
-    svg.arrow(284, 493, 310, 493)
-
-    # Unrolled Actor LSTM row (y=404) & Critic LSTM row (y=536)
-    xs_t = [414, 588, 762]
-    tlbls = ["t−1", "t", "t+1"]
-    for i, (tx, tl) in enumerate(zip(xs_t, tlbls)):
-        hl = i == 1
-        svg.node(
-            tx, 404, 106, 54,
-            f"LSTM_π ({tl})" if False else f"LSTM<tspan dy='4' font-size='70%' font-style='italic'>π</tspan><tspan dy='-4'> ({tl})</tspan>",
-            "h_π, c_π" if False else "",
-            fill=C["yellow"] if hl else "#FFF9E6",
-            sw=1.8 if hl else 1.3,
-            fs=14.5,
-            shadow=hl,
-        )
-        svg.node(
-            tx, 542, 106, 54,
-            f"LSTM<tspan dy='4' font-size='70%' font-style='italic'>V</tspan><tspan dy='-4'> ({tl})</tspan>",
-            fill=C["rose"] if hl else "#FDF0EF",
-            sw=1.8 if hl else 1.3,
-            fs=14.5,
-            shadow=hl,
-        )
-
-    # Episode Reset Gates (⊙) cleanly between steps on BOTH rows!
-    for gx, rlbl in ((554, "1−d<tspan dy='3' font-size='72%'>t</tspan>"), (728, "1−d<tspan dy='3' font-size='72%'>t+1</tspan>")):
-        svg.arrow(gx - 33, 431, gx - 14, 431, marker="")
-        svg.op_circle(gx, 431, 12, "⊙", fill="#FEF2F2", stroke=C["red"], color=C["red"], fs=13)
-        svg.arrow(gx + 13, 431, gx + 33, 431)
-        svg.label(gx, 406, rlbl, fs=11.5, color=C["red"], italic=True)
-
-        svg.arrow(gx - 33, 569, gx - 14, 569, marker="")
-        svg.op_circle(gx, 569, 12, "⊙", fill="#FEF2F2", stroke=C["red"], color=C["red"], fs=13)
-        svg.arrow(gx + 13, 569, gx + 33, 569)
-        svg.label(gx, 594, rlbl, fs=11.5, color=C["red"], italic=True)
-
-    # Smooth Bezier routing from z_t into LSTM_pi(t) and LSTM_V(t) — center corridor 100% pure z_t!
-    svg.curve("M 358,493 C 470,493 641,496 641,460", color=C["stroke"], sw=1.6)
-    svg.curve("M 358,493 C 470,493 641,490 641,540", color=C["stroke"], sw=1.6)
-    # Faded stubs for z_{t-1} and z_{t+1} entering cleanly from OUTSIDE the middle corridor (above pi, below V)!
-    for zx, zlbl in ((467, m_sub("z", "t−1")), (815, m_sub("z", "t+1"))):
-        svg.arrow(zx, 384, zx, 402, color="#94A3B8", marker="arr-gray", sw=1.2, dash="3,2")
-        svg.label(zx, 374, zlbl, fs=11.5, color="#64748B", italic=True)
-        svg.arrow(zx, 616, zx, 598, color="#94A3B8", marker="arr-gray", sw=1.2, dash="3,2")
-        svg.label(zx, 626, zlbl, fs=11.5, color="#64748B", italic=True)
-
-    # Actor & Critic Heads on right
-    svg.node(906, 400, 128, 62, "Policy Head", f"{m_sub('π', 'θ')} (unmasked)", fill=C["yellow"])
-    svg.node(906, 538, 128, 62, "Value Head", f"{m_sub('V', 'φ')} (isolated)", fill=C["rose"])
-    svg.arrow(870, 431, 904, 431)
-    svg.arrow(870, 569, 904, 569)
-
-    svg.chip(1062, 412, 42, 38, m_sub("a", "t"), fs=16.5)
-    svg.chip(1062, 550, 42, 38, m_sub("v", "t"), fs=16.5)
-    svg.arrow(1036, 431, 1060, 431)
-    svg.arrow(1036, 569, 1060, 569)
-
-    # Right-side legend cleanly nestled in bottom-right? Even better, top-right/mid-right!
-    svg.legend_pill(
-        1036,
-        244,
-        [
-            ("Actor /\nTrained", C["yellow"]),
-            ("Critic /\nValue", C["rose"]),
-            ("Shared\nEncoder", C["blue"]),
-        ],
-        w=116,
-        item_h=38,
-        gap=9,
-    )
-
-    svg.save(out_dir / "arch02_relational_mhsa_and_lstm")
-
-
-# =============================================================================
-# 3. arch03_simba_vs_simbav2 (Side-by-Side Sculptural PPTX + 3D Hypersphere!)
-# =============================================================================
-
-
-def build_arch03(out_dir: Path):
-    svg = SVGCanvas(1180, 650)
-
-    # Single clean vertical dashed divider
-    svg.dashed_divider(538, 38, 538, 616)
-
-    # --- LEFT HALF: M5 SimBa (ICLR 2025) ---
-    svg.section_title(38, 46, "M5: SimBa", "Lee et al. (ICLR 2025) · Pre-LN Euclidean Residual")
-
-    svg.node(88, 92, 232, 52, "CoordSpatial", "width = 256", fill=C["blue"])
-    svg.arrow(204, 146, 204, 174)
-
-    # Borderless gray pill for 2x SimBa Block
-    svg.gray_pill(56, 178, 296, 336, rx=16)
-    svg.label(284, 198, "2× SimBa Block", fs=12.2, font=SANS, color=C["muted"], bold=True)
-
-    svg.node(122, 218, 164, 42, "LayerNorm", fill=C["white"], fs=14.5, shadow=False)
-    svg.node(122, 282, 164, 46, "Linear · ReLU", "256 → 512", fill=C["yellow"], fs=14.5, shadow=False)
-    svg.node(122, 350, 164, 46, "Linear", "512 → 256", fill=C["yellow"], fs=14.5, shadow=False)
-    svg.op_circle(204, 456, 17, "+", fill=C["white"], stroke=C["stroke"], fs=18)
-
-    svg.arrow(204, 262, 204, 280)
-    svg.arrow(204, 330, 204, 348)
-    svg.arrow(204, 398, 204, 437)
-
-    # Signature smooth sweeping Bezier skip arc clearing top-left corner of LayerNorm with wide margin!
-    svg.curve("M 204,166 C 84,166 78,198 78,314 C 78,430 92,456 185,456", color=C["blue_dark"], marker="arr-blue", sw=1.8)
-    svg.label(66, 315, "x", fs=16.5, color=C["blue_dark"], italic=True, bold=True)
-    svg.label(268, 456, "x + f(x)", fs=14.5, color=C["ink"], italic=True)
-
-    # Output Readout
-    svg.node(88, 550, 232, 54, "LN → Linear → LN · ReLU", "256 → 128", fill=C["green"])
-    svg.arrow(204, 475, 204, 548)
-
-    # Minimal clean Euclidean Norm Drift visual floating on right of Left panel
-    ox, oy = 442, 334
-    for r in (24, 48, 72):
-        svg.add(f'<circle cx="{ox}" cy="{oy}" r="{r}" fill="none" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4,3"/>')
-    svg.arrow(ox, oy, ox + 22, oy - 12, color=C["red"], marker="arr-red", sw=1.6)
-    svg.arrow(ox + 22, oy - 12, ox + 46, oy - 34, color=C["red"], marker="arr-red", sw=1.6)
-    svg.arrow(ox + 46, oy - 34, ox + 66, oy - 62, color=C["red"], marker="arr-red", sw=1.8)
-    svg.label(ox, oy - 96, f"Euclidean {m_sup('ℝ', '256', italic_base=False)}", fs=14, color=C["red"], bold=True)
-    svg.label(ox, oy + 96, "‖x‖, ‖W‖ ↑ over long RL", fs=12.2, font=SANS, color=C["red"], bold=True)
-    svg.label(ox, oy + 114, "(risks plasticity loss)", fs=11.5, font=SANS, color=C["muted"])
-
-    # --- RIGHT HALF: M15 SimBaV2 (ICML 2025 Spotlight) ---
-    svg.section_title(564, 46, "M15: SimBaV2", "Lee et al. (ICML 2025 Spotlight) · Hyperspherical Normalization + LERP")
-
-    svg.node(618, 92, 224, 52, "CoordSpatial + Embed", f"L2Norm({m_sub('W','emb',italic_sub=False)} {m_sub('x','0')}) ∈ S²⁵⁵", fill=C["blue"])
-    svg.arrow(730, 146, 730, 174)
-
-    # Borderless gray pill for 3x SimBaV2 Block (wide left channel so x ∈ S^255 never touches curve!)
-    svg.gray_pill(562, 178, 310, 336, rx=16)
-    svg.label(800, 198, "3× SimBaV2 Block", fs=12.2, font=SANS, color=C["muted"], bold=True)
-
-    svg.node(654, 218, 166, 46, "Linear ⊙ scale · ReLU", "256 → 512 (no bias)", fill=C["yellow"], fs=13.5, shadow=False)
-    svg.node(654, 286, 166, 44, "Linear", "512 → 256 (no bias)", fill=C["yellow"], fs=14.2, shadow=False)
-    svg.chip(672, 352, 130, 32, f"L2Norm → {m_sup('h ∈ S', '255')}", italic=False, fill=C["white"], fs=13.2)
-    svg.node(642, 412, 190, 72, "Spherical LERP", "L2Norm((1−α)x + αh)", fill=C["teal"], title_color=C["teal_dark"], sub_color=C["ink"], fs=15, shadow=False)
-
-    svg.arrow(736, 266, 736, 284)
-    svg.arrow(736, 332, 736, 350)
-    svg.arrow(736, 386, 736, 410)
-
-    # Graceful left Bezier skip arc clearing top-left corner of Linear with generous margin!
-    svg.curve("M 730,166 C 618,166 612,200 612,318 C 612,426 614,448 640,448", color=C["blue_dark"], marker="arr-blue", sw=1.8)
-    svg.label(582, 315, m_sup("x ∈ S", "255"), fs=13.0, color=C["blue_dark"], italic=True, bold=True)
-
-    # Output Readout (mirrors 256 -> 128 on left panel!)
-    svg.node(618, 550, 224, 54, "Scaled Readout (256→128)", f"L2Norm({m_sub('W','out',italic_sub=False)} {m_sub('h','3')}) ⊙ {m_sub('s','out',italic_sub=False)}", fill=C["green"], fs=14.2)
-    svg.arrow(730, 486, 730, 548)
-
-    # Right Hero Column: Photorealistic SVG 3D Hypersphere S^{255} + Weight Projection Arcs!
-    svg.hypersphere_3d(1026, 262, 100)
-
-    svg.node(
-        926, 444, 226, 76,
-        "Weight Projection",
-        f"{m_sub('W','i')} ← {m_sub('W','i')} / ‖{m_sub('W','i')}‖₂  (row-wise)",
-        fill=C["rose"],
-        title_color="#7A1C1C",
-        sub_color=C["ink"],
-        fs=15,
-    )
-    svg.label(1039, 536, "post-step: embed, fc1, fc2, out_proj", fs=11.3, font=SANS, color=C["muted"])
-    svg.label(1039, 556, "bounds norms & sustains plasticity", fs=11.2, font=SANS, color=C["red"], italic=True)
-
-    # Smooth curved rose dashed arcs from Weight Projection cleanly to ALL 4 linear weight blocks!
-    svg.curve("M 924,482 C 888,482 898,118 844,118", color=C["red"], marker="arr-red", sw=1.4, dash="5,4")
-    svg.curve("M 924,482 C 892,482 894,241 822,241", color=C["red"], marker="arr-red", sw=1.4, dash="5,4")
-    svg.curve("M 924,482 C 892,482 894,308 822,308", color=C["red"], marker="arr-red", sw=1.4, dash="5,4")
-    svg.curve("M 924,482 C 896,482 900,577 844,577", color=C["red"], marker="arr-red", sw=1.4, dash="5,4")
-
-    svg.save(out_dir / "arch03_simba_vs_simbav2")
-
-
-# =============================================================================
-# 4. arch04_drc_planning_and_gru (DRC T=5 Wavefront + M17 Recurrent DRC-GRU)
-# =============================================================================
-
-
-def build_arch04(out_dir: Path):
-    svg = SVGCanvas(1180, 686)
-
-    # --- TOP: DRC Planning (T = 5) ---
-    svg.section_title(38, 40, "DRC Iterative Planning (T = 5)", "M9 / M10 / M14 · Weight-tied gated conv planning (Bush et al., ICLR'25 Oral)")
-
-    svg.mini_maze(44, 114, 82, mode="full", show_coords=True)
-    svg.chip(54, 224, 62, 32, m_sub("o", "vec"), fs=14.5)
-    svg.node(162, 126, 102, 56, "in_proj", "Conv3×3 · 48", fill=C["blue"])
-    svg.chip(292, 136, 44, 36, m_sub("x", "0"), fs=16)
-    svg.arrow(128, 154, 160, 154)
-    svg.arrow(266, 154, 290, 154)
-
-    # Weight-tied Planning Cell inside borderless soft-gray pill (extra bottom margin for explicit h^(t-1) identity skip!)
-    svg.gray_pill(368, 100, 412, 146, rx=16)
-    svg.chip(384, 144, 72, 40, f"[{m_sup('h', '(t−1)')}, {m_sub('x', '0')}]", italic=False, fs=13)
-    svg.node(492, 110, 128, 44, "Plan Conv", "3×3 · GN · 3×3", fill=C["yellow"], fs=14.0, shadow=False)
-    svg.node(492, 166, 128, 44, "Sigmoid Gate", f"1×1 → {m_sup('g', '(t)')}", fill=C["lavender"], fs=13.8, shadow=False)
-
-    svg.op_circle(658, 160, 14, "⊙", fill=C["white"], fs=14)
-    svg.op_circle(706, 160, 14, "+", fill=C["white"], fs=16)
-    svg.chip(734, 142, 38, 36, m_sup("h", "(t)"), fs=15)
-
-    svg.arrow(338, 154, 382, 164)
-    svg.curve("M 458,158 C 474,158 474,132 490,132")
-    svg.curve("M 458,168 C 474,168 474,188 490,188")
-    svg.curve("M 622,132 C 640,132 646,146 652,148")
-    svg.curve("M 622,188 C 640,188 646,174 652,172")
-    svg.arrow(674, 160, 690, 160)
-    svg.arrow(722, 160, 732, 160)
-    # EXPLICIT identity residual skip h^(t-1) -> '+' (state = state + g * upd)!
-    svg.curve("M 420,186 C 420,232 468,232 560,232 C 656,232 706,232 706,176", color=C["stroke"], sw=1.45)
-    svg.pill_label(558, 232, m_sup("h", "(t−1)"), fs=11.5, color=C["ink"], w_est=42)
-
-    # Signature Sweeping Top Recurrence Arc (T = 5 ticks, shared θ) cleanly BELOW subtitle!
-    svg.curve("M 753,140 C 753,80 420,80 420,142", color=C["blue_dark"], marker="arr-blue", sw=1.8, dash="6,4")
-    svg.pill_label(586, 84, f"repeat t = 1 … 5  (shared θ, {m_sup('h', '(0)')} = {m_sub('x', '0')})", fs=12.0, color=C["blue_dark"])
-
-    # 3 Concrete Mini-Maze Receptive Field Wavefronts cleanly below planning cell!
-    for gx, md, glbl in ((408, "wave0", "t = 0"), (534, "wave2", "t = 2"), (660, "wave5", "t = 5  (full 9×9)")):
-        svg.mini_maze(gx, 256, 54, mode=md)
-        svg.label(gx + 27, 322, glbl, fs=11.3, font=SANS, color=C["blue_dark"], bold=True)
-    svg.arrow(470, 283, 526, 283, color=C["blue_dark"], marker="arr-blue", sw=1.5)
-    svg.arrow(596, 283, 652, 283, color=C["blue_dark"], marker="arr-blue", sw=1.5)
-
-    # Right: Readout Gray Pill -> LN Fusion
-    svg.gray_pill(844, 96, 152, 164, rx=14)
-    svg.chip(856, 106, 128, 30, "3×3 Pool (144)", italic=False, fill=C["blue"], fs=12.2)
-    svg.chip(856, 144, 128, 30, "Center (108)", italic=False, fill=C["lavender"], fs=12.2)
-    svg.chip(856, 182, 128, 30, "Max (48)", italic=False, fill=C["teal"], fs=12.2)
-    svg.chip(856, 220, 128, 30, "Vec SimBa (64)", italic=False, fill=C["green"], fs=12.2)
-
-    svg.curve("M 774,160 C 814,160 816,121 854,121")
-    svg.arrow(774, 160, 854, 159)
-    svg.curve("M 774,160 C 814,160 816,197 854,197")
-    svg.pill_label(808, 114, "ReLU", fs=10.5, font=SANS, color=C["muted"], italic=False, bold=True)
-    # Connect o_vec cleanly along the lower whitespace channel (y=338, well below t=5 label at y=322!) into Vec SimBa (64)!
-    svg.curve("M 118,240 C 310,240 318,338 420,338 C 690,338 790,338 816,268 C 826,240 834,235 854,235", color=C["green_dark"], marker="arr-green", sw=1.35)
-
-    svg.node(1030, 144, 116, 66, "LN Fusion", "364 → 128", fill=C["green"])
-    svg.arrow(998, 177, 1028, 177)
-
-    # --- SINGLE HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(38, 354, 1142, 354)
-
-    # --- BOTTOM: M17 Recurrent DRC-GRU (Decoupled + Truncated BPTT L=32, generous headroom above GRU loop!) ---
-    svg.section_title(38, 386, "M17: Recurrent DRC-GRU", "Decoupled Actor & Critic GRU streams · Truncated BPTT (L = 32) · Hidden-state resets")
-
-    dy = 24  # Clean downward shift for generous clearance below M17 subtitle!
-    # Left: BPTT Sequence Pill
-    svg.gray_pill(44, 424 + dy, 104, 190, rx=14)
-    svg.chip(56, 438 + dy, 80, 32, m_sub("o", "t"), fs=15)
-    svg.chip(56, 480 + dy, 80, 32, m_sub("o", "t+1"), fs=15)
-    svg.label(96, 528 + dy, "···", fs=16, font=SANS, color=C["muted"], bold=True)
-    svg.chip(56, 544 + dy, 80, 32, m_sub("o", "t+31"), fs=14.5)
-    svg.label(96, 598 + dy, "L = 32 chunks", fs=11, font=SANS, color=C["muted"], bold=True)
-
-    # Upper Row: Actor Recurrent Stream (direct DRC -> GRU -> SPO, reset STRICTLY on hidden loop!)
-    svg.node(196, 434 + dy, 126, 56, "DRC Encoder", "Actor (T = 5)", fill=C["yellow"])
-    svg.node(372, 434 + dy, 126, 56, f"GRU<tspan dy='4' font-size='70%' font-style='italic'>π</tspan>", "hidden 128", fill=C["yellow"])
-    svg.node(548, 434 + dy, 152, 56, "Policy + SPO", "Unimix 1% · ε=0.2", fill=C["yellow"])
-    svg.arrow(324, 462 + dy, 370, 462 + dy)
-    svg.arrow(500, 462 + dy, 546, 462 + dy)
-
-    # Smooth TOP recurrent hidden-state loop passing through red ⊙ (1 - d_t)!
-    svg.curve(f"M 464,{432+dy} C 464,{394+dy} 406,{394+dy} 406,{432+dy}", color=C["stroke"], sw=1.55)
-    svg.op_circle(435, 403 + dy, 11, "⊙", fill="#FEF2F2", stroke=C["red"], color=C["red"], fs=12)
-    svg.label(486, 403 + dy, f"{m_sub('h','π')} ⊙ (1−{m_sub('d','t')})", fs=12, color=C["red"], italic=True, anchor="start")
-
-    # Lower Row: Critic Recurrent Stream (direct DRC -> GRU -> HL-Gauss, reset STRICTLY on hidden loop!)
-    svg.node(196, 536 + dy, 126, 56, "DRC Encoder", "Critic (T = 5)", fill=C["rose"])
-    svg.node(372, 536 + dy, 126, 56, f"GRU<tspan dy='4' font-size='70%' font-style='italic'>V</tspan>", "hidden 128", fill=C["rose"])
-    svg.node(548, 536 + dy, 152, 56, "HL-Gauss Critic", "51 Symlog Bins", fill=C["rose"])
-    svg.arrow(324, 564 + dy, 370, 564 + dy)
-    svg.arrow(500, 564 + dy, 546, 564 + dy)
-
-    # Smooth BOTTOM recurrent hidden-state loop passing through red ⊙ (1 - d_t)!
-    svg.curve(f"M 464,{594+dy} C 464,{632+dy} 406,{632+dy} 406,{594+dy}", color=C["stroke"], sw=1.55)
-    svg.op_circle(435, 623 + dy, 11, "⊙", fill="#FEF2F2", stroke=C["red"], color=C["red"], fs=12)
-    svg.label(486, 623 + dy, f"{m_sub('h','V')} ⊙ (1−{m_sub('d','t')})", fs=12, color=C["red"], italic=True, anchor="start")
-
-    # Connect BPTT chunks into both encoders cleanly
-    svg.curve(f"M 150,{518+dy} C 174,{518+dy} 174,{462+dy} 194,{462+dy}")
-    svg.curve(f"M 150,{518+dy} C 174,{518+dy} 174,{564+dy} 194,{564+dy}")
-
-    # Right-Top: 8-State Recurrent D4-TTA fed strictly by Actor Policy!
-    svg.gray_pill(756, 408 + dy, 130, 100, rx=14)
-    svg.chip(768, 418 + dy, 106, 26, f"{m_sub('g','1')}·o  …  {m_sub('g','8')}·o", fs=12.5)
-    svg.node(768, 452 + dy, 106, 44, "8-State TTA", "Eval only", fill=C["blue"], fs=13.2, shadow=False)
-    svg.arrow(702, 462 + dy, 766, 474 + dy, color=C["blue_dark"], marker="arr-blue")
-
-    svg.node(922, 434 + dy, 106, 56, f"Avg {m_sub('π', 'θ')}", "Inverse D₄", fill=C["blue"])
-    svg.arrow(876, 474 + dy, 920, 462 + dy, color=C["blue_dark"], marker="arr-blue")
-    svg.chip(1060, 444 + dy, 42, 36, m_sup("a", "*"), fs=16.5)
-    svg.arrow(1030, 462 + dy, 1058, 462 + dy)
-
-    # Right-Bottom: Episode-Consistent D4 ExIt-SIL training BOTH Actor & Critic!
-    svg.node(764, 536 + dy, 264, 60, "Episode-Consistent D₄ ExIt-SIL", "Single g ∈ D₄ per winning trajectory (≤96 steps)", fill=C["green"], title_color=C["green_dark"], fs=14.2)
-    svg.curve(f"M 762,{566+dy} C 734,{566+dy} 734,{566+dy} 702,{566+dy}", color=C["red"], marker="arr-red", sw=1.55, dash="5,4")
-    svg.curve(f"M 762,{554+dy} C 724,{554+dy} 736,{480+dy} 702,{480+dy}", color=C["red"], marker="arr-red", sw=1.55, dash="5,4")
-    svg.pill_label(732, 520 + dy, f"∇{m_sub('L','SIL',italic_sub=False)}", fs=11.8, color=C["red"])
-
-    svg.save(out_dir / "arch04_drc_planning_and_gru")
-
-
-# =============================================================================
-# 5. arch05_sota_spo_hlgauss_exitsil (HERO DeepSeekMath M14 SOTA Pure RL!)
-# =============================================================================
-
-
-def build_arch05(out_dir: Path):
-    svg = SVGCanvas(1240, 710)
-
-    svg.section_title(
-        40,
-        44,
-        "M14: SOTA Pure RL — SPO + HL-Gauss + D₄-8× ExIt-SIL + Polyak EMA",
-        "100% Pure RL (zero external demonstrations) · Decoupled DRC (T = 5) Actor-Critic with exact dihedral equivariance",
-        fs=20.5,
-    )
-
-    # --- TOP HERO FLOW (DeepSeekMath PPO/GRPO Rhythm!) ---
-    svg.mini_maze(44, 152, 88, mode="full")
-    svg.node(42, 254, 134, 52, "MazeEnv × 8", "ZPD · BeBold · D₄ · FS4", fill=C["green"], fs=14.2, sub_fs=10.8)
-
-    svg.chip(198, 176, 44, 38, m_sub("o", "t"), fs=17)
-    svg.chip(198, 230, 44, 34, m_sub("m", "t"), fill=C["green"], fs=15.5)
-    svg.label(220, 276, "Mask", fs=10.5, font=SANS, color=C["green_dark"], bold=True)
-    svg.arrow(134, 195, 196, 195)
-    svg.curve("M 178,280 C 188,280 188,247 196,247", color=C["green_dark"], marker="arr-green")
-
-    # Stacked Trained Models
-    svg.node(296, 138, 158, 66, "Policy Model", "DRC (T=5) · Unimix 1%", fill=C["yellow"], bold=True)
-    svg.node(296, 250, 158, 66, "HL-Gauss Critic", "DRC (T=5) · 51 Bins", fill=C["rose"], bold=True)
-
-    svg.curve("M 244,195 C 270,195 270,171 294,171")
-    svg.curve("M 244,195 C 270,195 270,283 294,283")
-    svg.curve("M 244,247 C 268,247 268,184 294,184", color=C["green_dark"], marker="arr-green", sw=1.35)
-
-    svg.mini_hlgauss(500, 242, 146, 82)
-    svg.arrow(456, 283, 498, 283)
-
-    svg.chip(514, 152, 44, 38, m_sub("a", "t"), fs=17)
-    svg.arrow(456, 171, 512, 171)
-
-    svg.chip(596, 152, 44, 38, m_sub("r", "t"), fs=17)
-    svg.arrow(560, 171, 594, 171)
-
-    svg.chip(680, 264, 44, 38, m_sub("v", "t"), fs=17)
-    svg.arrow(648, 283, 678, 283)
-
-    svg.node(764, 196, 92, 60, "GAE", "γ=0.99, λ=0.95", fill=C["white"], fs=16.5, bold=True)
-    svg.curve("M 642,171 C 714,171 724,216 762,216")
-    svg.curve("M 726,283 C 744,283 746,240 762,240")
-
-    svg.chip(890, 206, 48, 40, m_sub("Â", "t"), fs=17.5)
-    svg.arrow(858, 226, 888, 226)
-
-    # SIGNATURE SWEEPING TOP BEZIER SPO UPDATE ARC (cleanly raised with J_SPO = !)
-    svg.curve("M 914,204 C 914,76 375,76 375,136", color=C["stroke"], sw=1.85)
-    svg.label(
-        644,
-        85,
-        f"{m_sub('J','SPO',italic_sub=False)} = {m_sub('r','t')}{m_sub('Â','t')} − (|{m_sub('Â','t')}| / 2ε)({m_sub('r','t')}−1)²  +  0.02 H(π)",
-        fs=14,
-        color=C["blue_dark"],
-        bold=True,
-    )
-
-    # Lower Bezier return arc from GAE back into HL-Gauss Critic (label shifted cleanly RIGHT of x=478 ∇L_SIL wire!)
-    svg.curve("M 810,258 C 810,352 382,352 382,318", color=C["red"], marker="arr-red", sw=1.65, dash="5,4")
-    svg.label(692, 368, f"HL-Gauss Cross-Entropy on symlog({m_sub('G','t')})  ·  AdamW + Cosine LR", fs=12.4, color=C["red"], italic=True, bold=True)
-
-    # --- SINGLE CRISP HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(40, 396, 1054, 396)
-
-    # --- BOTTOM-LEFT: 100% Pure-RL D4-8x ExIt-SIL Self-Distillation (ZERO crossings with title!) ---
-    svg.label(142, 426, "D₄-8× ExIt-SIL (Pure RL · Zero Demos)", fs=14.2, font=SERIF, color=C["ink"], bold=True, anchor="start")
-
-    svg.node(44, 504, 154, 68, "Shortest-Win\nArchive", fill=C["green"], title_color=C["green_dark"], fs=14.5, bold=True)
-    svg.label(121, 590, "agent's own train wins", fs=11.5, font=SANS, color=C["muted"])
-    # Clean green curve staying LEFT (x=86) well clear of title starting at x=142!
-    svg.curve("M 82,308 C 82,400 88,434 94,502", color=C["green_dark"], marker="arr-green", sw=1.55)
-    svg.pill_label(106, 466, "wins", fs=11.8, color=C["green_dark"], w_est=38)
-
-    # Gray grouping pill [g_1, ..., g_8]
-    svg.gray_pill(238, 456, 112, 166, rx=14)
-    svg.chip(252, 468, 84, 30, f"{m_sub('g','1')} (0°)", fs=13)
-    svg.chip(252, 506, 84, 30, f"{m_sub('g','2')} (90°)", fs=13)
-    svg.label(294, 552, "···", fs=15, font=SANS, color=C["muted"], bold=True)
-    svg.chip(252, 568, 84, 30, f"{m_sub('g','8')} (flip)", fs=13)
-    svg.label(294, 638, "On-GPU D₄ 8× · L²·²", fs=11.2, font=SANS, color=C["muted"])
-    svg.arrow(200, 538, 236, 538)
-
-    svg.node(392, 504, 174, 68, "ExIt-SIL Loss", f"−log π(a*|s) + 0.2 {m_sub('L','HLG',italic_sub=False)}", fill=C["lavender"], title_color=C["purple_dark"], fs=14.6, bold=True)
-    svg.arrow(352, 538, 390, 538)
-
-    # De-tangled ∇L_SIL arcs: Critic branch hits bottom of Critic (x=422); Policy branch climbs cleanly through the 44px open alley (x=478) into Policy bottom-right (x=440) — ZERO crossing of o_t or m_t!
-    svg.curve("M 479,502 C 479,436 422,402 422,318", color=C["red"], marker="arr-red", sw=1.6, dash="5,4")
-    svg.curve("M 479,502 C 479,388 478,246 476,226 C 474,210 462,206 446,206", color=C["red"], marker="arr-red", sw=1.5, dash="5,4")
-    svg.pill_label(478, 456, f"∇{m_sub('L','SIL',italic_sub=False)}", fs=12.4, color=C["red"], w_est=42)
-
-    # --- BOTTOM-RIGHT: Polyak EMA & 8-Fold D4-TTA Equivariant Inference ---
-    svg.label(638, 426, "Polyak EMA & 8-Fold D₄-TTA Inference", fs=14.2, font=SERIF, color=C["ink"], bold=True, anchor="start")
-
-    svg.node(638, 504, 136, 68, "EMA Policy", f"0.92 {m_sub('θ','EMA',italic_sub=False)} + 0.08 θ", fill=C["blue"], title_color=C["blue_dark"], fs=14.5, bold=True)
-    # Dashed blue EMA copy arc widened cleanly OVER & RIGHT of Â_t (x=1010, y clear of Â_t top border!)
-    svg.curve(
-        "M 456,154 C 600,104 1010,100 1010,256 C 1010,378 1010,452 742,466 C 712,468 706,478 706,502",
-        color=C["blue_dark"],
-        marker="arr-blue",
-        sw=1.45,
-        dash="5,4",
-    )
-    svg.pill_label(1010, 336, f"EMA {m_sup('θ','*')}", fs=12.2, color=C["blue_dark"], w_est=62)
-
-    svg.gray_pill(810, 456, 114, 166, rx=14)
-    svg.chip(824, 468, 86, 30, f"{m_sub('g','1')}·{m_sub('o','t')}", fs=13)
-    svg.chip(824, 506, 86, 30, f"{m_sub('g','2')}·{m_sub('o','t')}", fs=13)
-    svg.label(867, 552, "···", fs=15, font=SANS, color=C["muted"], bold=True)
-    svg.chip(824, 568, 86, 30, f"{m_sub('g','8')}·{m_sub('o','t')}", fs=13)
-    svg.label(867, 638, "8-Fold D₄-TTA", fs=11.5, font=SANS, color=C["muted"])
-    svg.arrow(776, 538, 808, 538, color=C["blue_dark"], marker="arr-blue")
-
-    svg.node(960, 504, 114, 68, "Inverse Avg", "⅛ Σ g⁻¹π(g·o)", fill=C["blue"], fs=14.0)
-    svg.arrow(926, 538, 958, 538)
-
-    svg.chip(1110, 518, 46, 40, m_sup("a", "*"), fs=17.5)
-    svg.arrow(1076, 538, 1108, 538)
-
-    # Right-side DeepSeekMath Legend Pill
-    svg.legend_pill(
-        1088,
-        118,
-        [
-            ("Trained\nPolicy", C["yellow"]),
-            ("Critic /\nLoss", C["rose"]),
-            ("EMA /\nFrozen", C["blue"]),
-            ("Env /\nArchive", C["green"]),
-        ],
-        w=122,
-        item_h=42,
-        gap=10,
-    )
-
-    svg.save(out_dir / "arch05_sota_spo_hlgauss_exitsil")
-
-
-# =============================================================================
-# 6. arch06_sota_pqn_btr_pipeline (HERO DeepSeekMath M16 PQN + BTR Value TD!)
-# =============================================================================
-
-
-def build_arch06(out_dir: Path):
-    svg = SVGCanvas(1240, 700)
-
-    svg.section_title(
-        40,
-        44,
-        "M16: SOTA Value-Based TD — PQN + BTR Munchausen + SpectralDRC",
-        "Parallelised online Q(λ) (ICLR'25) + Munchausen soft-TD (ICML'25) + 51-bin HL-Gauss Q-head + D₄-8× ExIt-Q",
-        fs=20.5,
-    )
-    svg.badge(888, 22, 316, 30, "No Target Network  ·  No Replay Buffer", fill=C["teal"], stroke=C["teal_dark"], color=C["teal_dark"], fs=12.4)
-
-    # --- TOP HERO FLOW (Value-Based Online TD! Shifted +14px for generous clearance below red TD arc) ---
-    svg.mini_maze(44, 180, 86, mode="full")
-    svg.node(42, 280, 140, 54, "16 Parallel Envs", "64 steps · ZPD · D₄ · FS4", fill=C["green"], fs=14.2, sub_fs=10.8)
-
-    svg.chip(206, 204, 46, 38, m_sub("o", "t"), fs=17)
-    svg.chip(206, 258, 46, 34, m_sub("m", "t"), fill=C["green"], fs=15.5)
-    svg.arrow(132, 223, 204, 223)
-    svg.curve("M 184,307 C 196,307 196,275 204,275", color=C["green_dark"], marker="arr-green")
-
-    # Center Hero: SpectralDRC + 51-bin HL-Gauss Q-Head + 10x51 heatmap
-    svg.node(296, 196, 154, 72, f"SpectralDRC {m_sub('Q','θ')}", "T=5 · SpectralNorm + LN", fill=C["yellow"], bold=True)
-    svg.mini_q_heatmap(482, 192, 146, 80)
-    svg.arrow(254, 223, 294, 223)
-    svg.curve("M 254,275 C 274,275 274,248 294,248", color=C["green_dark"], marker="arr-green", sw=1.35)
-    svg.arrow(452, 232, 480, 232)
-
-    svg.chip(660, 213, 62, 38, "Q(s, a)", fs=14.5)
-    svg.arrow(630, 232, 658, 232)
-
-    # Right Soft-TD Branch: Harmonized sky-blue for Soft Policy / Bootstrap / Eval (4 distinct legend fills!)
-    svg.node(760, 168, 128, 54, f"Boltzmann {m_sub('π','τ')}", "masked · τ = 0.05", fill=C["blue"], fs=14.5)
-    svg.node(760, 256, 128, 54, f"Soft Value {m_sub('V','soft')}", "Σ π(Q − τ log π)", fill=C["blue"], fs=14.0)
-    svg.curve("M 724,232 C 742,232 742,195 758,195")
-    svg.curve("M 724,232 C 742,232 742,283 758,283")
-
-    # Munchausen Reward Augmentation ⊕ (wide generous white clearance below red top TD arc!)
-    svg.op_circle(924, 195, 14, "⊕", fill=C["white"], fs=16)
-    svg.arrow(890, 195, 908, 195)
-    svg.label(924, 152, f"{m_sub('r','t')} + α·clip(τ log {m_sub('π','τ')})", fs=11.5, color=C["blue_dark"], italic=True, bold=True)
-    svg.arrow(924, 164, 924, 179, color=C["blue_dark"], marker="arr-blue", sw=1.3)
-
-    svg.node(968, 214, 96, 62, "Online Q(λ)", "λ=0.85, γ=0.99", fill=C["white"], fs=14.5, bold=True)
-    svg.curve("M 939,195 C 956,195 956,234 966,234")
-    svg.curve("M 890,283 C 942,283 948,260 966,260")
-
-    svg.chip(1096, 225, 48, 40, m_subsup("G", "t", "λ"), fs=16.5)
-    svg.arrow(1066, 245, 1094, 245)
-
-    # SIGNATURE SWEEPING TOP BEZIER TD UPDATE ARC (lifted cleanly with ~26px breathing room above Munchausen!)
-    svg.curve("M 1120,223 C 1120,82 373,82 373,194", color=C["red"], marker="arr-red", sw=1.85)
-    svg.label(
-        742,
-        92,
-        f"HL-Gauss TD Loss:  {m_sub('L','HLG',italic_sub=False)}(z({m_sub('s','t')},{m_sub('a','t')}), {m_subsup('G','t','λ')})  ·  4 Online Epochs · AdamW",
-        fs=13.5,
-        color=C["red"],
-        bold=True,
-    )
-
-    # --- SINGLE HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(40, 402, 1054, 402)
-
-    # --- BOTTOM: Pure-RL D4-8x ExIt-Q Large-Margin Self-Anchoring ---
-    svg.label(142, 430, "Pure-RL D₄-8× ExIt-Q (Zero External Demos)", fs=14.2, font=SERIF, color=C["ink"], bold=True, anchor="start")
-
-    svg.node(44, 502, 154, 68, "Shortest-Win\nArchive", fill=C["green"], title_color=C["green_dark"], fs=14.5, bold=True)
-    svg.label(121, 590, "min (steps, −return)", fs=11.5, font=SANS, color=C["muted"])
-    svg.curve("M 86,336 C 86,412 90,442 94,500", color=C["green_dark"], marker="arr-green", sw=1.55)
-    svg.pill_label(106, 466, "wins", fs=11.8, color=C["green_dark"], w_est=38)
-
-    # Borderless gray pill [g_1, ..., g_8]
-    svg.gray_pill(238, 454, 112, 166, rx=14)
-    svg.chip(252, 466, 84, 30, f"{m_sub('g','1')} (0°)", fs=13)
-    svg.chip(252, 504, 84, 30, f"{m_sub('g','2')} (90°)", fs=13)
-    svg.label(294, 550, "···", fs=15, font=SANS, color=C["muted"], bold=True)
-    svg.chip(252, 566, 84, 30, f"{m_sub('g','8')} (flip)", fs=13)
-    svg.label(294, 636, "On-GPU D₄ 8× · L²·²", fs=11.2, font=SANS, color=C["muted"])
-    svg.arrow(200, 536, 236, 536)
-
-    # Dual ExIt-Q Margin Loss Card (exact a ≠ a* condition!)
-    svg.node(
-        390,
-        492,
-        322,
-        88,
-        "ExIt-Q Large-Margin Loss",
-        f"0.4 {m_sub('L','HLG',italic_sub=False)}(a*, {m_sub('G','t')}) + 0.35 [{m_sub('max','a≠a*',italic_base=False)}(Q(a)+0.8) − Q(a*)]₊",
-        fill=C["rose"],
-        title_color="#7A1C1C",
-        sub_color=C["ink"],
-        fs=15,
-        sub_fs=11.4,
-        bold=True,
-    )
-    svg.arrow(352, 536, 388, 536)
-
-    # Smooth curved rose gradient arc back UP into SpectralDRC Q_θ with white halo pill!
-    svg.curve("M 551,490 C 551,342 373,352 373,270", color=C["red"], marker="arr-red", sw=1.7, dash="5,4")
-    svg.pill_label(498, 376, f"∇{m_sub('L','ExIt-Q',italic_sub=False)}", fs=12.4, color=C["red"], w_est=58)
-
-    # Inference Box on Bottom-Right
-    svg.node(756, 502, 266, 68, "Equivariant Evaluation", "Masked argmax Q(s, a) + 8-Fold D₄-TTA", fill=C["blue"], title_color=C["blue_dark"], fs=14.5, bold=True)
-    svg.curve("M 691,253 C 691,362 889,362 889,500", color=C["blue_dark"], marker="arr-blue", sw=1.45, dash="5,4")
-    svg.pill_label(798, 376, "eval Q", fs=12.0, color=C["blue_dark"], w_est=48)
-
-    # Right-side DeepSeekMath Legend Pill — 4 distinct fills = 4 clean items!
-    svg.legend_pill(
-        1088,
-        388,
-        [
-            ("Trained\nQ-Net", C["yellow"]),
-            ("TD / Loss\nTargets", C["rose"]),
-            ("Soft Policy\n& Eval", C["blue"]),
-            ("Env /\nArchive", C["green"]),
-        ],
-        w=122,
-        item_h=42,
-        gap=10,
-    )
-
-    svg.save(out_dir / "arch06_sota_pqn_btr_pipeline")
-
-
-# =============================================================================
-# 7. arch07_bc_rl_and_curricula (Worked-Example Floating Header Cards + 6 Curricula!)
-# =============================================================================
-
-
-def build_arch07(out_dir: Path):
-    svg = SVGCanvas(1220, 710)
-
-    # --- TOP HALF: M10b Concrete Worked-Example Floating-Tab Cards ---
-    svg.section_title(40, 44, "M10b: Train-Only D₄-8× BC → MaskablePPO RL", "Strict zero-leakage layout-disjoint split (720 train / 90 val / 90 test + 540 fresh unseen maps)", fs=20)
-
-    # Card 1: Train Split Only
-    svg.tab_card(42, 108, 250, 206, "Train Split Only (720/900)", C["tab_green"], tab_w=204)
-    svg.mini_maze(62, 134, 96, mode="path")
-    svg.label(224, 152, "BFS Witness", fs=13.5, font=SERIF, color=C["ink"], bold=True)
-    svg.label(224, 172, "80 maps / level", fs=11.5, font=SANS, color=C["muted"])
-    svg.label(224, 198, "× 8 D₄ folds", fs=12.5, font=SANS, color=C["green_dark"], bold=True)
-    svg.label(224, 218, "5,760 paths", fs=12.2, font=SANS, color=C["green_dark"], bold=True)
-    svg.badge(58, 268, 218, 28, "Only split read during BC & RL", fill=C["green"], stroke=C["green_dark"], color=C["green_dark"], fs=11.2)
-
-    # Card 2: Phase 1 Behavioral Cloning
-    svg.tab_card(338, 108, 254, 206, "Phase 1: Masked BC", C["tab_blue"], tab_w=178)
-    svg.node(364, 138, 202, 52, "DRC (T=5) · Decoupled", "FS4 · 20 epochs · AdamW", fill=C["yellow"], fs=14.0, shadow=False)
-    svg.label(465, 212, f"{m_sub('L','BC',italic_sub=False)} = −E [ log {m_sub('π','θ')}(a | o, m) ]", fs=14.0, color=C["ink"], italic=True)
-    svg.add(f'<rect x="364" y="250" width="202" height="44" rx="8" fill="#FFF8EB" stroke="{C["orange"]}" stroke-width="1.6"/>')
-    svg.label(465, 265, "BC-Only Eval", fs=11.2, font=SANS, color=C["orange"], bold=True)
-    svg.label(465, 283, "96.7% Test · 93.3% BSP", fs=12.2, font=SANS, color=C["ink"], bold=True)
-
-    # Card 3: Phase 2 MaskablePPO RL (Decoupled DRC T=5 matching Phase 1!)
-    svg.tab_card(638, 108, 268, 206, "Phase 2: MaskablePPO RL", C["tab_rose"], tab_w=198)
-    svg.node(664, 138, 216, 52, "Warm-Start Decoupled DRC", "Rehearsal F=9 · 2M steps · D₄", fill=C["yellow"], fs=13.5, shadow=False)
-    svg.label(772, 212, "Fixes covariate shift & enemy dodging", fs=11.8, font=SANS, color=C["muted"])
-    svg.add(f'<rect x="664" y="246" width="216" height="50" rx="8" fill="#FFF8EB" stroke="{C["orange"]}" stroke-width="1.8"/>')
-    svg.label(772, 263, "98.5% ± 1.4% Test (peak 100%)", fs=12.0, font=SANS, color=C["ink"], bold=True)
-    svg.label(772, 283, "98.8% BSP · 98.5% OOD · 0 Deaths", fs=11.4, font=SANS, color=C["green_dark"], bold=True)
-
-    svg.arrow(294, 210, 336, 210, sw=1.8)
-    svg.arrow(594, 210, 636, 210, sw=1.8)
-
-    # Vertical Red Dashed ZERO-LEAKAGE FIREWALL before Card 4!
-    svg.add(f'<line x1="934" y1="86" x2="934" y2="338" stroke="{C["red"]}" stroke-width="2.2" stroke-dasharray="6,5"/>')
-    svg.add(f'<rect x="920" y="138" width="28" height="122" rx="6" fill="#FEE2E2" stroke="{C["red"]}" stroke-width="1.1"/>')
-    svg.add(
-        f'<text x="934" y="199" font-family="{SANS}" font-size="10.2" font-weight="700" '
-        f'fill="{C["red"]}" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 934 199)">ZERO LEAKAGE</text>'
-    )
-
-    # Card 4: Val & Held-Out Eval (clearly distinguishes Val select/WR from 630 untouched test maps!)
-    svg.tab_card(966, 108, 214, 206, "Val & Held-Out Eval", C["tab_slate"], tab_w=172)
-    svg.chip(982, 138, 182, 34, "Val (90 · select/WR)", italic=False, fill=C["yellow"], fs=11.8)
-    svg.chip(982, 182, 182, 34, "maze_v1 Test (90/900)", italic=False, fill=C["rose"], fs=11.8)
-    svg.chip(982, 226, 182, 34, "Unseen BSP (270)", italic=False, fill=C["blue"], fs=11.8)
-    svg.chip(982, 268, 182, 32, "OOD Cave (270)", italic=False, fill=C["lavender"], fs=11.8)
-
-    # Clean orange eval curve from bottom of Phase 2 Card (NOT from result box!) under firewall into Card 4!
-    svg.curve("M 862,316 C 862,344 920,344 1002,344 C 1066,344 1073,334 1073,316", color=C["orange"], marker="arr-orange", sw=1.75)
-    svg.pill_label(986, 344, "eval only", fs=11, font=SANS, color=C["orange"], italic=False, bold=True, w_est=62)
-
-    # --- SINGLE HORIZONTAL DASHED DIVIDER ---
-    svg.dashed_divider(40, 366, 1180, 366)
-
-    # --- BOTTOM HALF: Airy 6-Curriculum Visual Strip (2-line left captions, ZERO bar overlap!) ---
-    svg.section_title(40, 400, "Curriculum Taxonomy (L1–L9)", "Comparison of level sampling distributions P(L) across our 6 training curricula", fs=19.5)
-
-    curricula = [
-        (
-            "1. Sequential",
-            ("Fixed stage gate", "forgets L1–L3"),
-            [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
-            ["#E2E8F0"] * 4 + [C["red"]] + ["#E2E8F0"] * 4,
-            4, "active",
-            C["rose"],
-        ),
-        (
-            "2. Mixed",
-            ("Uniform P(l) = 1/9", "dilutes active frontier"),
-            [1 / 9] * 9,
-            ["#94A3B8"] * 9,
-            None, "",
-            C["pill"],
-        ),
-        (
-            "3. ALP-GMM",
-            ("CoRL'19 · KD-Tree", f"|R − {m_sub('R','nn',italic_sub=False)}| 5-comp GMM"),
-            [0.05, 0.08, 0.14, 0.22, 0.20, 0.14, 0.09, 0.05, 0.03],
-            ["#F5D08A" if i not in (3, 4) else "#D98A1A" for i in range(9)],
-            3, "ALP",
-            C["yellow"],
-        ),
-        (
-            "4. Rehearsal",
-            ("Frontier F + replay", "(1.05 − WR)² weighting"),
-            [0.04, 0.05, 0.07, 0.10, 0.14, 0.60, 0.0, 0.0, 0.0],
-            ["#A8C8F0"] * 5 + [C["blue_dark"]] + ["#E2E8F0"] * 3,
-            5, "F",
-            C["blue"],
-        ),
-        (
-            "5. PLR",
-            ("ICML'21 · L1 error", "rank + staleness mix"),
-            [0.04, 0.05, 0.06, 0.08, 0.11, 0.15, 0.20, 0.17, 0.14],
-            ["#D4BFE8"] * 5 + [C["purple_dark"]] * 4,
-            6, "err",
-            C["lavender"],
-        ),
-        (
-            "6. ZPD-FullReach ★",
-            ("Best Pure RL · F +", "replay + scout L7–L9"),
-            [0.03, 0.04, 0.06, 0.09, 0.18, 0.40, 0.07, 0.07, 0.06],
-            ["#A9D6A5"] * 5 + [C["green_dark"]] + [C["teal_dark"]] * 3,
-            5, "F",
-            C["green"],
-        ),
-    ]
-
-    cw, ch = 362, 118
-    gap_x, gap_y = 26, 20
-    x0, y0 = 40, 438
-    for idx, (title, (sub1, sub2), probs, cols, h_idx, h_lbl, hdr_fill) in enumerate(curricula):
-        r, c = divmod(idx, 3)
-        cx = x0 + c * (cw + gap_x)
-        cy = y0 + r * (ch + gap_y)
-        is_best = idx == 5
-        if is_best:
-            svg.add(f'<rect x="{cx}" y="{cy}" width="{cw}" height="{ch}" rx="13" fill="#F4FBF5" stroke="{C["green_dark"]}" stroke-width="1.5"/>')
-        else:
-            svg.gray_pill(cx, cy, cw, ch, rx=13)
-
-        # Header chip top-left + concise 2-line caption completely confined to left 150px!
-        svg.add(f'<rect x="{cx + 12}" y="{cy + 10}" width="144" height="24" rx="7" fill="{hdr_fill}" stroke="{C["stroke"]}" stroke-width="1.0"/>')
-        svg.label(cx + 84, cy + 22.5, title, fs=12.4, font=SERIF, color=C["ink"], bold=True)
-        svg.label(cx + 14, cy + 52, sub1, fs=11.0, font=SANS, color=C["ink"], anchor="start")
-        svg.label(cx + 14, cy + 70, sub2, fs=10.8, font=SANS, color=C["muted"], anchor="start")
-
-        # Mini 9-level vector histogram cleanly in right half (cx+174..cx+348)!
-        bx, by_base, bw_tot, bh_max = cx + 174, cy + ch - 22, 174, 72
-        max_p = max(probs) * 1.18
-        bw = bw_tot / 9.0
-        svg.add(f'<line x1="{bx}" y1="{by_base}" x2="{bx + bw_tot}" y2="{by_base}" stroke="{C["stroke"]}" stroke-width="1.0"/>')
-        for i, (p, col) in enumerate(zip(probs, cols)):
-            bh = max(2.0, (p / max_p) * bh_max)
-            svg.add(
-                f'<rect x="{bx + i*bw + 1.8:.1f}" y="{by_base - bh:.1f}" width="{bw - 3.6:.1f}" height="{bh:.1f}" '
-                f'rx="2.2" fill="{col}" stroke="#475569" stroke-width="0.5"/>'
-            )
-            svg.label(bx + (i + 0.5) * bw, by_base + 11, str(i + 1), fs=9.5, font=SANS, color=C["muted"])
-            if i == h_idx and h_lbl:
-                svg.label(bx + (i + 0.5) * bw, by_base - bh - 7, h_lbl, fs=9.5, font=SANS, color=C["ink"], bold=True)
-        if is_best:
-            svg.label(bx + 7.5 * bw, by_base - 24, "scout", fs=9.2, font=SANS, color=C["teal_dark"], bold=True)
-
-        svg.label(cx + 14, cy + ch - 18, "Sampling P(L1..L9) →", fs=9.8, font=SANS, color="#7A8290", anchor="start")
-
-    svg.save(out_dir / "arch07_bc_rl_and_curricula")
-
-
-# =============================================================================
-# CLI Entry Point
-# =============================================================================
-
-
-def generate_all(out_dir: Path = DEFAULT_OUT_DIR) -> list[tuple[Path, Path]]:
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    builders = [
-        ("arch01_baseline_vs_coordspatial", build_arch01),
-        ("arch02_relational_mhsa_and_lstm", build_arch02),
-        ("arch03_simba_vs_simbav2", build_arch03),
-        ("arch04_drc_planning_and_gru", build_arch04),
-        ("arch05_sota_spo_hlgauss_exitsil", build_arch05),
-        ("arch06_sota_pqn_btr_pipeline", build_arch06),
-        ("arch07_bc_rl_and_curricula", build_arch07),
-    ]
-    results = []
-    for stem, fn in builders:
-        fn(out_dir)
-        svg_p = out_dir / f"{stem}.svg"
-        png_p = out_dir / f"{stem}.png"
-        im = Image.open(png_p)
-        print(f"  Generated {png_p.name} ({im.size[0]}x{im.size[1]}) + {svg_p.name}")
-        results.append((svg_p, png_p))
-    return results
+def fig_bc(d):
+    cv = Canvas(16.4, 7.9)
+
+    # BFS solver demonstration on a real Level 9 train map -> D4 demos -> BC -> MaskablePPO -> Eval.
+    floor = d["demo/floor"]
+    path = d["demo/path"]
+    fx, fy, fs = 0.45, 3.35, 3.9
+    cv.image(floor, fx, fy, fs, fs)
+    n = floor.shape[0] / 48
+    cell = fs / n
+    run = [0]
+    for k in range(1, len(path)):
+        if path[k, 2] != path[0, 2]:
+            break
+        run.append(k)
+    pts = path[run]
+    px = fx + (pts[:, 0] + 0.5) * cell
+    py = fy + (n - pts[:, 1] - 0.5) * cell
+    cv.ax.plot(px[:-1], py[:-1], color=PAL["green"][2], lw=3.2, alpha=0.92, zorder=7, solid_capstyle="round")
+    cv.ax.scatter([px[0]], [py[0]], s=85, c="white", edgecolors=PAL["green"][2], linewidths=2.2, zorder=8)
+    # Directional arrowhead stopping right at the edge of the SD tile so "SD" stays legible.
+    dx, dy = px[-1] - px[-2], py[-1] - py[-2]
+    cv.arrow([(px[-2], py[-2]), (px[-2] + 0.62 * dx, py[-2] + 0.62 * dy)],
+             color=PAL["green"][2], lw=2.8, scale=14, z=9)
+    cv.text(fx + fs / 2, fy - 0.28, "BFS solver route on a Level 9 train map", size=11.5, color=MUTED)
+
+    cv.block_arrow(4.52, 5.3, 0.58, color="green")
+    thumbs = [np.rot90(floor, k) for k in range(4)] + [np.rot90(floor[:, ::-1], k) for k in range(4)]
+    for k, img in enumerate(thumbs):
+        cv.image(img, 5.28 + (k % 4) * 0.62, 5.45 - (k // 4) * 0.62, 0.55, 0.55, lw=0.7)
+    cv.text(6.48, 4.18, r"$D_4\times 8$ demos", size=12)
+    cv.text(6.48, 3.88, r"$(o_t, a_t^\star, m_t)$", size=11, color=MUTED)
+    cv.arrow([(7.8, 5.3), (8.2, 5.3)])
+
+    cv.box(8.25, 4.72, 2.38, 1.16, "", color="green")
+    cv.text(9.44, 5.56, "Behaviour cloning", size=12, weight="bold", color=PAL["green"][2])
+    cv.text(9.44, 5.06, r"$-\log\pi_\theta(a^\star\mid o, m)$", size=13)
+    cv.arrow([(10.63, 5.3), (11.3, 5.3)], lw=1.7)
+    cv.text(10.96, 5.54, "init", size=11, color=MUTED)
+
+    cv.box(11.35, 4.72, 2.25, 1.16, "", color="yellow")
+    cv.text(12.48, 5.56, "MaskablePPO", size=12, weight="bold", color=PAL["yellow"][2])
+    cv.text(12.48, 5.08, "train rollouts", size=11.5)
+    curve_path(cv.ax, [(13.1, 5.88), (12.48, 6.95), (11.86, 5.88)], color=RED)
+    cv.text(12.48, 6.68, r"$\hat A_t$ (RL fine-tune)", size=11.5, color=RED)
+
+    cv.arrow([(13.6, 5.3), (14.12, 5.3)])
+    cv.text(13.86, 5.54, r"$\pi_\theta$", size=12.5)
+    cv.box(14.18, 4.45, 1.85, 1.7, "", color="gray", fill="white")
+    cv.text(15.1, 5.84, "Evaluation", size=12, weight="bold")
+    for k, s in enumerate(("validation", "test", "unseen / OOD")):
+        cv.text(15.1, 5.4 - k * 0.32, s, size=11, color=MUTED)
+
+    # Curriculum samplers as level distributions (schematic).
+    cv.title(0.45, 2.75, "Curriculum sampling across difficulty levels", color="blue", size=12.5, ha="left")
+    cv.text(0.32, 1.4, "weight", size=10.5, color=MUTED, rotation=90)
+    names = list(CURRICULA)
+    for k, name in enumerate(names):
+        color, w = CURRICULA[name]
+        x = 0.72 + k * 2.58
+        cv.text(x + 1.0, 2.38, name, size=12, weight="bold", color=PAL[color][2])
+        w = np.asarray(w, dtype=float)
+        hi = w == w.max()
+        cv.bars(w, x, 0.75, 2.02, 1.25, [PAL[color][1] if h else "#D0D0D0" for h in hi])
+        cv.ax.plot([x, x], [0.75, 2.05], color=INK, lw=1.0, zorder=4)
+        cv.text(x + 0.1, 0.5, r"$L_1$", size=10.5, ha="left", color=MUTED)
+        cv.text(x + 1.01, 0.5, r"$L_5$", size=10.5, ha="center", color=MUTED)
+        cv.text(x + 1.92, 0.5, r"$L_9$", size=10.5, ha="right", color=MUTED)
+    return "arch07_bc_rl_and_curricula", cv
+
+
+FIGURES = [fig_coordspatial, fig_attention_lstm, fig_simba, fig_drc, fig_spo, fig_pqn, fig_bc]
+
+
+def generate_all(out_dir: Path = OUT_DIR, refresh: bool = False, only=None):
+    if refresh:
+        arch_samples.collect()
+    data = arch_samples.load()
+    written = []
+    for make in FIGURES:
+        if only and not any(o in make.__name__ for o in only):
+            continue
+        stem, cv = make(data)
+        written.append(cv.save(stem, out_dir))
+    return written
 
 
 if __name__ == "__main__":
-    generate_all()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--refresh", action="store_true", help="replay the checkpoints before drawing")
+    ap.add_argument("--out", type=Path, default=OUT_DIR)
+    ap.add_argument("--only", nargs="*")
+    args = ap.parse_args()
+    for svg, png in generate_all(args.out, args.refresh, args.only):
+        print(f"{svg.name} + {png.name}")
