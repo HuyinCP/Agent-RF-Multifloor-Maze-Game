@@ -1,26 +1,8 @@
-"""
-Generate GIF demos of trained agents (PPO / DQN / A2C) playing each level.
-Style: Zeppelin-UI inspired — grid map + side HUD panel with live stats.
+"""Generate low-FPS pixel-art GIF rollouts of trained agents.
 
-Usage:
-  # Chế độ mặc định: quét outputs/ tìm ppo_level_*.zip, dqn_level_*.zip và
-  # các thư mục exp* (exp1_ppo, exp2_a2c, ...), với mỗi checkpoint chạy 3 seed → lưu GIF vào outputs/demos/
-  python -m mfm.rendering.gifs
-
-  # Chỉ một exp + level (vd: exp2_a2c, level 5), 1 seed
+Usage (from multi_floor_maze/):
+  python -m mfm.rendering.gifs --model m14 --scenario L09_S0009 --label m14 --seed 0
   python -m mfm.rendering.gifs --exp exp2_a2c --level 5
-
-  # Chỉ một exp, tất cả level 1–9, 3 seed (giống mặc định nhưng chỉ exp đó)
-  python -m mfm.rendering.gifs --exp exp2_a2c
-
-  # Chỉ định file model trực tiếp
-  python -m mfm.rendering.gifs --model outputs/exp2_a2c/exp2_a2c_final.zip --level 3 --seed 42
-
-  # Ghi đè kích thước map lúc test (vd: map 15x15, 2 tầng)
-  python -m mfm.rendering.gifs --exp exp2_a2c --level 9 --width 15 --height 15 --n-floors 2
-
-  # Dùng đúng cấu hình benchmark trên một map test cố định
-  python -m mfm.rendering.gifs --model outputs/checkpoints/m14/best --scenario L09_S0009 --label m14
 """
 
 import argparse
@@ -41,14 +23,44 @@ from mfm.rendering.renderer import render_frame
 
 logger = logging.getLogger(__name__)
 
-GIF_DURATION = (
-    350  # ms mỗi frame (tăng → GIF chạy chậm hơn; 200 nhanh, 400–500 chậm rõ)
-)
+# Low FPS (~2.6 FPS) so every single decision and combat step is easy to follow.
+GIF_DURATION = 380
+FIRST_FRAME_HOLD = 700
+FINAL_FRAME_HOLD = 1900
 SEED = 42
 
 
+def _build_global_palette(frames: list[Image.Image], floors_seen: list[int] | None = None, colors: int = 256) -> Image.Image:
+    """Build a shared 256-color palette covering every visited floor and terminal frame."""
+    n = len(frames)
+    idxs = {0, n - 1}
+    if floors_seen and len(floors_seen) == n:
+        seen: set[int] = set()
+        for i, fl in enumerate(floors_seen):
+            if fl not in seen:
+                seen.add(fl)
+                idxs.add(i)
+    slots = max(1, min(8, n) - 1)
+    for i in range(min(8, n)):
+        idxs.add(int(i * (n - 1) / slots))
+    chosen = sorted(idxs)[:12]
+    w, h = frames[0].size
+    strip = Image.new("RGB", (w, h * len(chosen)))
+    for row, idx in enumerate(chosen):
+        strip.paste(frames[idx], (0, row * h))
+    return strip.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+
+
+def _frame_durations(n_frames: int, step_ms: int) -> list[int] | int:
+    if n_frames <= 1:
+        return step_ms
+    if n_frames == 2:
+        return [max(FIRST_FRAME_HOLD, step_ms), max(FINAL_FRAME_HOLD, step_ms)]
+    return [max(FIRST_FRAME_HOLD, step_ms)] + [step_ms] * (n_frames - 2) + [max(FINAL_FRAME_HOLD, step_ms)]
+
+
 def run_episode(model, level_cfg, model_name, seed=SEED):
-    """Run 1 episode, collect frames + stats."""
+    """Run one procedural episode and collect rendered frames."""
     env = MazeEnv(config=copy.deepcopy(level_cfg))
     obs, _ = env.reset(seed=seed)
 
@@ -66,23 +78,29 @@ def run_episode(model, level_cfg, model_name, seed=SEED):
     return frames, info, total_r
 
 
-def save_gif(frames, path, duration=GIF_DURATION):
+def save_gif(frames, path, duration=GIF_DURATION, *, floors_seen=None):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if len(frames) > 1:
+        if frames[0].mode != "P":
+            palette = _build_global_palette(frames, floors_seen=floors_seen, colors=256)
+            frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
+        durations = duration if isinstance(duration, list) else _frame_durations(len(frames), int(duration))
         frames[0].save(
             str(path),
             format="GIF",
             save_all=True,
             append_images=frames[1:],
-            duration=duration,
+            duration=durations,
             loop=0,
+            optimize=True,
         )
     else:
         frames[0].save(str(path))
 
 
 def save_scenario_demo(args):
-    """Render a fixed dataset episode with the same action selection as the benchmark."""
+    """Render a fixed dataset episode with exact benchmark action selection."""
     from mfm.evaluation.benchmark import _wrap_eval_env, rollout_episode
 
     meta = resolve_checkpoint(args.model)
@@ -108,32 +126,37 @@ def save_scenario_demo(args):
         action_mask=action_mask,
         enemy_aware_shoot=enemy_aware_shoot,
     )
-    frames = []
+    frames: list[Image.Image] = []
+    floors_seen: list[int] = []
+    hud_title = label.replace("_", " ").upper()
 
     def capture_frame(base, total, terminal):
         steps = base.agent.steps
         if terminal or steps % args.frame_skip == 0:
-            frame = render_frame(base, steps, total, label.replace("_", " ").upper())
-            frame.thumbnail((760, 570), Image.Resampling.LANCZOS)
-            frames.append(frame)
+            frames.append(render_frame(base, steps, total, hud_title))
+            floors_seen.append(int(base.agent.floor))
 
     try:
         seed = args.seed if args.seed is not None else 0
         episode = rollout_episode(
-            model, env, seed=seed, rng=np.random.default_rng(seed),
-            action_mask=action_mask, enemy_aware_shoot=enemy_aware_shoot,
-            recurrent=meta.get("recurrent", False), d4_tta=args.d4_tta,
-            action_reranker=reranker, on_frame=capture_frame,
+            model,
+            env,
+            seed=seed,
+            rng=np.random.default_rng(seed),
+            action_mask=action_mask,
+            enemy_aware_shoot=enemy_aware_shoot,
+            recurrent=meta.get("recurrent", False),
+            d4_tta=args.d4_tta,
+            action_reranker=reranker,
+            on_frame=capture_frame,
         )
     finally:
         env.close()
 
     filename = f"{label}.gif"
     destination = Path(args.output) if args.output else DEMOS_DIR
-    duration = [args.duration] * (len(frames) - 1) + [max(900, args.duration)]
-    palette = frames[0].quantize(colors=128)
-    frames = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
-    save_gif(frames, destination / filename, duration=duration)
+    durations = _frame_durations(len(frames), args.duration)
+    save_gif(frames, destination / filename, duration=durations, floors_seen=floors_seen)
     return {
         "label": label,
         "dataset": args.dataset,
@@ -143,12 +166,16 @@ def save_scenario_demo(args):
         "checkpoint_seed": meta.get("seed"),
         "rollout_seed": seed,
         "d4_tta": args.d4_tta,
-        **({
-            "risk_head": str(args.risk_head),
-            "risk_strength": args.risk_strength,
-            "risk_gate_steps": episode["risk_gate_steps"],
-            "risk_action_changes": episode["risk_action_changes"],
-        } if args.risk_head else {}),
+        **(
+            {
+                "risk_head": str(args.risk_head),
+                "risk_strength": args.risk_strength,
+                "risk_gate_steps": episode["risk_gate_steps"],
+                "risk_action_changes": episode["risk_action_changes"],
+            }
+            if args.risk_head
+            else {}
+        ),
         "outcome": episode["outcome"],
         "steps": episode["steps"],
         "frame_skip": args.frame_skip,
@@ -162,9 +189,8 @@ DEMO_SEEDS = [42, 142, 242]
 
 
 def _collect_jobs(output_path: Path):
-    """Thu thập (model_type, level, ckpt_path). model_type dùng cho load_model (PPO/A2C/DQN)."""
+    """Collect (model_type, level, ckpt_path) tuples under outputs/."""
     jobs = []
-    # PPO / DQN đặt tên ppo_level_*.zip, dqn_level_*.zip ngay trong outputs/
     for lv in range(1, 10):
         ckpt = output_path / f"ppo_level_{lv}.zip"
         if ckpt.exists():
@@ -173,7 +199,6 @@ def _collect_jobs(output_path: Path):
         ckpt = output_path / f"dqn_level_{lv}.zip"
         if ckpt.exists():
             jobs.append(("DQN", lv, ckpt))
-    # Các thí nghiệm exp*: outputs/exp2_a2c/exp2_a2c_final.zip (chạy trên mọi level 1–9)
     for d in output_path.glob("exp*"):
         if not d.is_dir() or not d.name.startswith("exp"):
             continue
@@ -183,7 +208,6 @@ def _collect_jobs(output_path: Path):
         if final_zip.exists():
             for lv in range(1, 10):
                 jobs.append((load_type, lv, final_zip))
-    # outputs/exp2_a2c_final.zip (file đặt ngay trong outputs/)
     for f in output_path.glob("exp*_final.zip"):
         if f in [j[2] for j in jobs]:
             continue
@@ -205,30 +229,24 @@ def _run_one(
     frame_skip=1,
     size_override=None,
 ):
-    """size_override: dict optional với keys width, height, n_floors — ghi đè config level khi test."""
     level_cfg = copy.deepcopy(CURRICULUM[level])
     if size_override:
-        if "width" in size_override:
-            level_cfg["width"] = size_override["width"]
-        if "height" in size_override:
-            level_cfg["height"] = size_override["height"]
-        if "n_floors" in size_override:
-            level_cfg["n_floors"] = size_override["n_floors"]
+        for key in ("width", "height", "n_floors"):
+            if key in size_override:
+                level_cfg[key] = size_override[key]
     level_name = level_cfg["name"]
     label = ckpt_path.stem.replace("_final", "").replace(f"_level_{level}", "")
     try:
         model = load_model(model_type, ckpt_path)
     except Exception:
-        logger.exception(
-            "Failed to load %s for level %s (%s)", label, level, level_name
-        )
+        logger.exception("Failed to load %s for level %s (%s)", label, level, level_name)
         return
     for seed in seeds:
         print(f"  {label} L{level} {level_name} seed={seed} ... ", end="", flush=True)
         try:
             frames, info, total_r = run_episode(model, level_cfg, label, seed=seed)
             if frame_skip > 1:
-                frames = frames[::frame_skip]
+                frames = [f for i, f in enumerate(frames) if i == len(frames) - 1 or i % frame_skip == 0]
             win = info.get("win", False)
             steps = info.get("steps", len(frames) - 1)
             tag = "WIN" if win else "LOSE"
@@ -247,82 +265,23 @@ def _run_one(
                     "gif": gif_name,
                 }
             )
-            print(
-                f"{tag} | steps={steps} | reward={total_r:+.2f} | {len(frames)} frames"
-            )
+            print(f"{tag} | steps={steps} | reward={total_r:+.2f} | {len(frames)} frames")
         except Exception:
             logger.exception("GIF failed for %s, level %s, seed %s", label, level, seed)
 
 
 def main():
-    ap = argparse.ArgumentParser(
-        description="Tạo GIF demo agent chơi từng level (PPO/DQN/A2C)."
-    )
-    ap.add_argument(
-        "--exp",
-        type=str,
-        default=None,
-        help="Chỉ chạy một exp (vd: exp2_a2c). Model: outputs/<exp>/<exp>_final.zip",
-    )
-    ap.add_argument(
-        "--model",
-        type=str,
-        default=None,
-        help="Checkpoint .zip/.pt. Dùng thư mục run hoặc random với --scenario.",
-    )
-    ap.add_argument(
-        "--level",
-        type=int,
-        default=None,
-        choices=list(range(1, 10)),
-        help="Chỉ chạy một level (1–9). Nếu không đặt thì chạy tất cả level.",
-    )
-    ap.add_argument(
-        "--seed",
-        type=int,
-        default=None,
-        help="Một seed (vd: 42). Nếu không đặt thì dùng 3 seed: 42, 142, 242.",
-    )
-    ap.add_argument(
-        "--output",
-        type=str,
-        default=None,
-        help="Thư mục lưu GIF (mặc định: outputs/demos)",
-    )
-    ap.add_argument(
-        "--duration",
-        type=int,
-        default=GIF_DURATION,
-        help=f"Ms mỗi frame (tăng → GIF chạy chậm hơn). Mặc định: {GIF_DURATION}",
-    )
-    ap.add_argument(
-        "--frame-skip",
-        type=int,
-        default=1,
-        metavar="N",
-        help="Chỉ lưu mỗi N frame (1=all, 2=half…). Mặc định: 1",
-    )
-    ap.add_argument(
-        "--width",
-        type=int,
-        default=None,
-        metavar="W",
-        help="Ghi đè chiều rộng map (số ô) khi test. Không đặt = dùng theo level.",
-    )
-    ap.add_argument(
-        "--height",
-        type=int,
-        default=None,
-        metavar="H",
-        help="Ghi đè chiều cao map (số ô) khi test. Không đặt = dùng theo level.",
-    )
-    ap.add_argument(
-        "--n-floors",
-        type=int,
-        default=None,
-        metavar="F",
-        help="Ghi đè số tầng map khi test. Không đặt = dùng theo level.",
-    )
+    ap = argparse.ArgumentParser(description="Generate low-FPS pixel-art GIF demos of maze agents.")
+    ap.add_argument("--exp", type=str, default=None, help="Run a single baseline experiment (e.g., exp2_a2c)")
+    ap.add_argument("--model", type=str, default=None, help="Checkpoint .zip/.pt, run directory, or method alias")
+    ap.add_argument("--level", type=int, default=None, choices=list(range(1, 10)), help="Single level (1-9)")
+    ap.add_argument("--seed", type=int, default=None, help="Single seed (default: 42, 142, 242)")
+    ap.add_argument("--output", type=str, default=None, help="Output directory (default: outputs/demos)")
+    ap.add_argument("--duration", type=int, default=GIF_DURATION, help=f"Frame duration in ms (default: {GIF_DURATION})")
+    ap.add_argument("--frame-skip", type=int, default=1, metavar="N", help="Keep every Nth frame (default: 1)")
+    ap.add_argument("--width", type=int, default=None, metavar="W", help="Override procedural map width")
+    ap.add_argument("--height", type=int, default=None, metavar="H", help="Override procedural map height")
+    ap.add_argument("--n-floors", type=int, default=None, metavar="F", help="Override procedural floor count")
     ap.add_argument("--scenario", help="Render one fixed dataset scenario using benchmark inference")
     ap.add_argument("--dataset", default="maze_v1")
     ap.add_argument("--split", choices=("train", "validation", "test"), default="test")
@@ -341,7 +300,7 @@ def main():
         ):
             ap.error("--scenario requires --model and obtains its level and dimensions from the dataset")
         if args.risk_head and args.d4_tta:
-            ap.error("--risk-head requires 1× inference")
+            ap.error("--risk-head requires 1x inference")
         if args.risk_strength and not args.risk_head:
             ap.error("--risk-strength requires --risk-head")
         print(json.dumps(save_scenario_demo(args), ensure_ascii=False))
@@ -356,31 +315,25 @@ def main():
         size_override["height"] = args.height
     if args.n_floors is not None:
         size_override["n_floors"] = args.n_floors
-    size_override = size_override if size_override else None
+    size_override = size_override or None
 
     output_path = OUTPUTS
     out_dir = Path(args.output).resolve() if args.output else DEMOS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-
     seeds = [args.seed] if args.seed is not None else DEMO_SEEDS
-    duration = args.duration
-    frame_skip = args.frame_skip
 
-    # Chế độ một lần chạy: --exp hoặc --model
     if args.exp or args.model:
         if args.model:
             p = Path(args.model).resolve()
             if not p.exists():
-                print(f"Không tìm thấy: {p}")
+                print(f"Not found: {p}")
                 return
             model_type = model_type_for(p.name)
             levels = [args.level] if args.level is not None else list(range(1, 10))
             jobs = [(model_type, lv, p) for lv in levels]
         else:
-            # --exp exp2_a2c
-            exp_id = args.exp
             try:
-                final_zip, model_type = resolve_model(exp_id)
+                final_zip, model_type = resolve_model(args.exp)
             except FileNotFoundError as error:
                 print(error)
                 return
@@ -389,71 +342,22 @@ def main():
         summary = []
         for mt, lv, ckpt in jobs:
             _run_one(
-                mt,
-                lv,
-                ckpt,
-                seeds,
-                out_dir,
-                summary,
-                duration=duration,
-                frame_skip=frame_skip,
-                size_override=size_override,
+                mt, lv, ckpt, seeds, out_dir, summary,
+                duration=args.duration, frame_skip=args.frame_skip, size_override=size_override,
             )
         if summary:
             print(f"\nGIFs saved to: {out_dir}")
         return
 
-    # Chế độ mặc định: quét tất cả
     jobs = _collect_jobs(output_path)
     total_gifs = len(jobs) * len(seeds)
-    print(
-        f"Generating {total_gifs} GIF demos ({len(jobs)} checkpoints × {len(seeds)} seeds)...\n"
-    )
+    print(f"Generating {total_gifs} GIF demos ({len(jobs)} checkpoints x {len(seeds)} seeds)...\n")
     summary = []
     for model_type, level, ckpt_path in jobs:
         _run_one(
-            model_type,
-            level,
-            ckpt_path,
-            seeds,
-            out_dir,
-            summary,
-            duration=duration,
-            frame_skip=frame_skip,
-            size_override=size_override,
+            model_type, level, ckpt_path, seeds, out_dir, summary,
+            duration=args.duration, frame_skip=args.frame_skip, size_override=size_override,
         )
-
-    print(f"\n{'=' * 75}")
-    print(
-        f"{'Model':<12} {'Lv':>2} {'Name':<12} {'Seed':>5} {'Result':>6} {'Steps':>6} {'Reward':>8}"
-    )
-    print(f"{'-' * 75}")
-    current_key = None
-    for s in summary:
-        key = (s["model"], s["level"])
-        if key != current_key:
-            if current_key is not None:
-                wins = [
-                    x
-                    for x in summary
-                    if (x["model"], x["level"]) == current_key and x.get("win")
-                ]
-                total = [x for x in summary if (x["model"], x["level"]) == current_key]
-                print(f"{'':>32} win rate: {len(wins)}/{len(total)}")
-            current_key = key
-        tag = "WIN" if s["win"] else "LOSE"
-        print(
-            f"{s['model']:<12} {s['level']:>2} {s['name']:<12} {s['seed']:>5} {tag:>6} {s['steps']:>6} {s['reward']:>+8.2f}"
-        )
-    if current_key:
-        wins = [
-            x
-            for x in summary
-            if (x["model"], x["level"]) == current_key and x.get("win")
-        ]
-        total = [x for x in summary if (x["model"], x["level"]) == current_key]
-        print(f"{'':>32} win rate: {len(wins)}/{len(total)}")
-    print(f"{'=' * 75}")
     print(f"\nGIFs saved to: {out_dir}")
 
 
