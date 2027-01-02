@@ -70,7 +70,7 @@ Training reinforcement learning agents to navigate multi-floor mazes from partia
 
 ## Level 9 Agent Rollouts
 
-All GIFs below run on the same test scenario `L09_S0009` ([rollout log](docs/figures/demos/rollouts.json)) · [M18 intervention example on L09_S0035](docs/figures/demos/m18_intervention.gif).
+All GIFs below run on the same test scenario `L09_S0009` (~2.6 FPS; [rollout log](docs/figures/demos/rollouts.json) · [CC0 sprites](multi_floor_maze/mfm/rendering/assets/LICENSES.md)) · [M18 intervention example on L09_S0035](docs/figures/demos/m18_intervention.gif).
 
 | M10b · BC + RL | M14 + D4-TTA | M14 · SPO + DRC | M18 · M14 + Action Risk |
 | --- | --- | --- | --- |

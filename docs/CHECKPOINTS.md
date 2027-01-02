@@ -52,7 +52,7 @@ Regenerate the Level 9 GIF for M14 (written to `outputs/demos/m14.gif`):
 
 ```sh
 python -m mfm.rendering.gifs --model m14 --scenario L09_S0009 --label m14 \
-  --seed 0 --frame-skip 2 --duration 150
+  --seed 0 --frame-skip 1 --duration 380
 ```
 
 `outputs/champions/` stores 30 policy checkpoints covering M1–M17. M18 reuses
