@@ -4,6 +4,8 @@ Training reinforcement learning agents to navigate multi-floor mazes from partia
 
 [Experiment Report](docs/EXPERIMENT_REPORT.md) · [M18 Action Risk](docs/M18_ACTION_RISK_EXPERIMENT.md) · [Literature & Methods](docs/LITERATURE_AND_METHODS.md) · [Checkpoints](docs/CHECKPOINTS.md)
 
+![Overall win rate and SPL comparison](docs/figures/charts/fig1_overall_comparison.png)
+
 ## Architectures (Ascending Performance)
 
 1. **Global CNN & CoordSpatial**
@@ -37,10 +39,6 @@ Training reinforcement learning agents to navigate multi-floor mazes from partia
 [Vector SVGs](docs/figures/architectures/)
 
 ## Results
-
-**Overall Comparison**
-
-![Overall win rate and SPL comparison](docs/figures/charts/fig1_overall_comparison.png)
 
 **Pure RL Ablation**
 
